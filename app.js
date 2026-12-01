@@ -4941,6 +4941,19 @@ function requiredOnsiteStatus(row) {
   return "Due Later";
 }
 
+function itemHasBeenSubmitted(project, row) {
+  if (reportNumeric(row[FIELD.dateSubmitted]) !== null || clean(row[FIELD.submittal])) return true;
+  const status = normalizeKey(row[FIELD.status]);
+  if (["SUBMIT", "REVIEW", "APPROV", "ACCEPT", "RETURN"].some((term) => status.includes(term))) return true;
+  const key = rowKey(row);
+  return state.submittals.some((record) => (
+    record.projectId === project.id
+    && record.sentAt
+    && Array.isArray(record.rowKeys)
+    && record.rowKeys.includes(key)
+  ));
+}
+
 function genericReportDefinition() {
   const reportType = els.reportType.value;
   const items = selectedReportItems();
@@ -5123,6 +5136,50 @@ function genericReportDefinition() {
         ["Not Released", rows.filter((line) => line.cells[9] === "Not Released").length],
         ["Overdue Requirements", rows.filter((line) => line.status === "Overdue").length],
         ["Due Within 30 Days", rows.filter((line) => line.status === "Due Within 30 Days").length],
+      ],
+    };
+  }
+
+  if (reportType === "unsubmitted-items") {
+    const rows = items
+      .filter(({ project, row }) => !itemHasBeenSubmitted(project, row))
+      .sort((a, b) => (
+        a.project.name.localeCompare(b.project.name)
+        || clean(a.row[FIELD.provider]).localeCompare(clean(b.row[FIELD.provider]))
+        || clean(a.row[FIELD.spec]).localeCompare(clean(b.row[FIELD.spec]))
+        || reportItemLabel(a.row).localeCompare(reportItemLabel(b.row))
+      ))
+      .map(({ project, row }) => ({
+        status: requiredOnsiteStatus(row),
+        className: row[FIELD.critical] ? "report-discrepancy" : "",
+        cells: [
+          project.name,
+          clean(row[FIELD.provider]) || "No provider",
+          clean(row[FIELD.spec]),
+          clean(row[FIELD.category]),
+          clean(row[FIELD.drawing]),
+          clean(row[FIELD.tag]),
+          reportItemLabel(row),
+          row[FIELD.quantity] ?? "",
+          clean(row[FIELD.units]),
+          clean(row[FIELD.area]),
+          clean(row[FIELD.room]),
+          clean(row[FIELD.system]),
+          excelDate(row[FIELD.required]),
+          row[FIELD.critical] ? "Yes" : "No",
+          notesForExport(row[FIELD.notes]),
+        ],
+      }));
+    return {
+      title: `Unsubmitted Items Report - ${suffix}`,
+      headers: ["Project", "Provider", "Specification Section", "Category", "Drawing #", "Tag #", "Item Description", "Qty", "Units", "Area / Building", "Room", "System", "Required Onsite", "Critical Item", "Notes"],
+      rows,
+      summaries: [
+        ["Unsubmitted Items", rows.length],
+        ["Critical Items", rows.filter((line) => line.cells[13] === "Yes").length],
+        ["Required Within 30 Days", rows.filter((line) => line.status === "Due Within 30 Days").length],
+        ["Overdue Requirements", rows.filter((line) => line.status === "Overdue").length],
+        ["Without Provider", rows.filter((line) => line.cells[1] === "No provider").length],
       ],
     };
   }
