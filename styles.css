@@ -1446,6 +1446,75 @@ tr:hover td {
   gap: 12px;
 }
 
+.takeoff-workspace {
+  display: grid;
+  gap: 16px;
+}
+
+.takeoff-controls {
+  padding: 18px;
+}
+
+.takeoff-control-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.takeoff-control-grid label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.takeoff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.takeoff-table-shell {
+  max-height: 65vh;
+}
+
+.takeoff-review-table {
+  min-width: 1500px;
+}
+
+.takeoff-review-table input:not([type="checkbox"]),
+.takeoff-review-table textarea {
+  width: 100%;
+  min-width: 120px;
+  border: 1px solid #c7d2cd;
+  border-radius: 4px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  padding: 7px;
+}
+
+.takeoff-review-table textarea {
+  min-width: 240px;
+  resize: vertical;
+}
+
+.takeoff-review-table details p,
+.takeoff-review-table small {
+  display: block;
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.takeoff-excluded {
+  opacity: 0.5;
+}
+
 .import-drop-zone {
   display: grid;
   place-items: center;
@@ -2006,6 +2075,7 @@ dd {
   }
 
   .documents-layout,
+  .takeoff-control-grid,
   .document-upload-form,
   .project-template-form,
   .distribution-contact-form,

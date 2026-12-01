@@ -75,6 +75,7 @@ const state = {
   developmentNotes: [],
   userInitials: "",
   selectedImportFile: null,
+  takeoffDraft: null,
   supabaseClient: null,
   cloudReady: false,
   cloudSaveTimer: null,
@@ -98,7 +99,7 @@ const state = {
   },
 };
 
-const VALID_VIEWS = new Set(["dashboard", "log", "procurement", "reports", "import", "development", "admin"]);
+const VALID_VIEWS = new Set(["dashboard", "log", "procurement", "reports", "takeoff", "import", "development", "admin"]);
 const VALID_ADMIN_SECTIONS = new Set(["projects", "lists", "submittals", "access"]);
 const ADMIN_SECTION_PREF_KEY = "equipmentMaterialAdminSection";
 const ACTION_COLUMN_WIDTH = 148;
@@ -225,6 +226,19 @@ const els = {
   providerReportBody: document.querySelector("#providerReportBody"),
   printProviderReport: document.querySelector("#printProviderReportButton"),
   exportProviderReport: document.querySelector("#exportProviderReportButton"),
+  takeoffProject: document.querySelector("#takeoffProjectSelect"),
+  takeoffProvider: document.querySelector("#takeoffProviderSelect"),
+  takeoffFile: document.querySelector("#takeoffFileInput"),
+  takeoffDropZone: document.querySelector("#takeoffDropZone"),
+  takeoffFileName: document.querySelector("#takeoffFileName"),
+  takeoffSummary: document.querySelector("#takeoffSummary"),
+  takeoffHead: document.querySelector("#takeoffHead"),
+  takeoffBody: document.querySelector("#takeoffBody"),
+  takeoffAddRow: document.querySelector("#takeoffAddRowButton"),
+  takeoffExport: document.querySelector("#takeoffExportButton"),
+  takeoffImport: document.querySelector("#takeoffImportButton"),
+  takeoffClear: document.querySelector("#takeoffClearButton"),
+  takeoffCategoryOptions: document.querySelector("#takeoffCategoryOptions"),
   developmentNoteForm: document.querySelector("#developmentNoteForm"),
   developmentNoteInput: document.querySelector("#developmentNoteInput"),
   developmentNoteInitials: document.querySelector("#developmentNoteInitials"),
@@ -5494,6 +5508,273 @@ function printProviderReport() {
   else printGenericReport();
 }
 
+function takeoffKey(value) {
+  return clean(value).replace(/\s+/g, " ").toUpperCase();
+}
+
+function takeoffNumber(value) {
+  const text = clean(value);
+  if (!text) return null;
+  const parsed = Number(text.replace(/,/g, ""));
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function takeoffUnit(value) {
+  const unit = takeoffKey(value);
+  if (["COUNT", "EACH", "EA"].includes(unit)) return "EA";
+  if (["FT", "FEET", "FOOT", "LF", "LINEAR FEET", "LINEAR FOOT"].includes(unit)) return "LF";
+  return clean(value).toUpperCase();
+}
+
+function takeoffPipeCategory(row) {
+  const text = takeoffKey(`${row.subject} ${row.label}`);
+  const context = `${text} ${takeoffKey(row.layer)}`;
+  if (/FLANGE ACCESSORY KIT/.test(text)) return "FLANGE ACCESSORY KITS";
+  if (/LINK[ _-]?SEAL|PENETRATION/.test(text)) return "PENETRATION SEALING MATERIALS";
+  if (/THREADED ROD|\bNUTS?\b|WASHERS?/.test(text)) return "HARDWARE";
+  if (/\bDI\b|DUCTILE IRON/.test(context)) return /VALVE/.test(text) ? "VALVES - DUCTILE IRON" : /CLASS\s*53|\bDI PIPE/.test(text) ? "DUCTILE IRON PIPE" : "DUCTILE IRON FITTINGS";
+  if (/COPPER|BRASS|BRONZE/.test(context)) return "COPPER";
+  if (/STAINLESS|\b30[46]\s*SS|\b316\s*SS|SWAGELO[CK]+/.test(context)) return "STAINLESS STEEL";
+  if (/SCHED(?:ULE)?\s*40\s*PVC/.test(context)) return "SCHED 40 PVC";
+  if (/SCHED(?:ULE)?\s*80\s*PVC/.test(context)) return "SCHED 80 PVC";
+  return "";
+}
+
+function bluebeamValue(row, names) {
+  for (const name of names) {
+    const key = Object.keys(row).find((header) => takeoffKey(header.replace(/^\uFEFF/, "")) === takeoffKey(name));
+    if (key !== undefined) return clean(row[key]);
+  }
+  return "";
+}
+
+function parseBluebeamTakeoff(matrix, fileName) {
+  if (!matrix.length) throw new Error("The CSV is empty.");
+  const sourceRows = matrix.map((source, index) => ({
+    sourceRow: index + 2,
+    space: bluebeamValue(source, ["Space", "Location"]),
+    layer: bluebeamValue(source, ["Layer"]),
+    subject: bluebeamValue(source, ["Subject"]),
+    page: bluebeamValue(source, ["Page Label", "Page"]),
+    label: bluebeamValue(source, ["Label", "Description", "Comments"]),
+    measurement: bluebeamValue(source, ["Measurement", "Count"]),
+    measurementUnit: bluebeamValue(source, ["Measurement Unit", "Unit"]),
+    roundedLength: bluebeamValue(source, ["ROUNDED LENGTH", "Rounded Length"]),
+  })).filter((row) => Object.entries(row).some(([field, value]) => field !== "sourceRow" && clean(value)));
+  if (!sourceRows.length) throw new Error("The CSV contains no takeoff rows.");
+  if (!sourceRows.some((row) => row.subject || row.label)) throw new Error("The CSV needs a Subject, Label, Description, or Comments column.");
+  if (!sourceRows.some((row) => row.measurement)) throw new Error("The CSV needs a Measurement or Count column.");
+
+  const grouped = new Map();
+  sourceRows.forEach((source) => {
+    let description = source.label || source.subject || "Unlabeled markup";
+    const category = takeoffPipeCategory(source) || source.subject || source.layer || "REVIEW / OTHER";
+    let unit = takeoffUnit(source.measurementUnit) || "EA";
+    let quantity = takeoffNumber(unit === "LF" && source.roundedLength ? source.roundedLength : source.measurement);
+    let notes = source.layer ? `Bluebeam layer: ${source.layer}` : "";
+    const warnings = [];
+    const spool = /^(FxF|FxPE|FxFE)$/i.test(source.label) && category === "DUCTILE IRON PIPE";
+    if (spool && quantity !== null) {
+      const inches = quantity * 12;
+      const lower = Math.floor((inches + 1e-8) / 6) * 6;
+      const roundedFeet = (inches - lower <= 2 + 1e-8 ? lower : lower + 6) / 12;
+      const feet = Math.floor(roundedFeet);
+      const remainderInches = Math.round((roundedFeet - feet) * 12);
+      description = `${source.subject.replace(/_/g, " ")} PIPE ${feet}'-${remainderInches}\" LONG ${source.label}`.trim();
+      quantity = 1;
+      unit = "EA";
+      notes = [notes, source.label].filter(Boolean).join("; ");
+      warnings.push("Verify spool length and end connections against drawings");
+    } else if (/LINK[ _-]?SEAL/i.test(source.label)) {
+      const model = source.label.match(/LS[-_ ]?(\d+)/i);
+      const links = source.label.match(/(\d+)\s+LINKS?\s+PER\s+ROW/i);
+      if (model && links && quantity !== null) {
+        description = `LINK SEAL LS-${model[1]}`;
+        quantity *= Number(links[1]);
+        unit = "EA";
+        notes = [notes, "Individual links; verify hardware grade"].filter(Boolean).join("; ");
+      } else {
+        warnings.push("Confirm link-seal model and links per penetration");
+      }
+    } else if (unit === "LF") {
+      warnings.push("Review stock lengths, waste, and purchasing quantity");
+    }
+    if (quantity === null) warnings.push("Missing or invalid quantity");
+    if (!source.space) warnings.push("Location is blank");
+    if (!source.page) warnings.push("Drawing / page is blank");
+    if (!source.subject) warnings.push("Category was inferred and should be reviewed");
+    const groupKey = JSON.stringify([takeoffKey(category), takeoffKey(description), unit, takeoffKey(source.space), takeoffKey(source.page)]);
+    if (!grouped.has(groupKey)) grouped.set(groupKey, {
+      id: `takeoff-${Date.now()}-${grouped.size}`,
+      included: true,
+      category,
+      description,
+      quantity: 0,
+      unit,
+      area: source.space,
+      drawing: source.page,
+      notes,
+      warnings: [],
+      sourceRows: [],
+    });
+    const item = grouped.get(groupKey);
+    item.quantity += quantity || 0;
+    item.sourceRows.push(source.sourceRow);
+    item.warnings = uniqueSorted([...item.warnings, ...warnings]);
+  });
+  return {
+    fileName,
+    importedAt: new Date().toISOString(),
+    sourceRows,
+    rows: [...grouped.values()].map((row) => ({ ...row, quantity: Number(row.quantity.toFixed(4)) })),
+  };
+}
+
+function populateTakeoffControls() {
+  if (!els.takeoffProject) return;
+  const projectValue = els.takeoffProject.value || state.activeProjectId;
+  els.takeoffProject.innerHTML = state.projects.filter((project) => !project.archived).map((project) => (
+    `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`
+  )).join("");
+  els.takeoffProject.value = state.projects.some((project) => project.id === projectValue && !project.archived) ? projectValue : state.activeProjectId;
+  const providerValue = els.takeoffProvider.value;
+  els.takeoffProvider.innerHTML = `<option value="">No default provider</option>${state.adminLists.suppliers.map((provider) => `<option value="${escapeHtml(provider)}">${escapeHtml(provider)}</option>`).join("")}`;
+  if (state.adminLists.suppliers.includes(providerValue)) els.takeoffProvider.value = providerValue;
+}
+
+function renderTakeoff() {
+  if (!els.takeoffBody) return;
+  populateTakeoffControls();
+  const draft = state.takeoffDraft;
+  const hasDraft = Boolean(draft);
+  [els.takeoffAddRow, els.takeoffExport, els.takeoffImport, els.takeoffClear].forEach((button) => { button.disabled = !hasDraft; });
+  els.takeoffImport.disabled = !hasDraft || !canEditSharedData();
+  els.takeoffFileName.textContent = draft?.fileName || "No file selected";
+  const included = draft?.rows.filter((row) => row.included) || [];
+  const warnings = included.filter((row) => row.warnings.length).length;
+  els.takeoffCategoryOptions.innerHTML = uniqueSorted([...state.adminLists.categories, ...(draft?.rows.map((row) => row.category) || [])]).map((category) => `<option value="${escapeHtml(category)}"></option>`).join("");
+  els.takeoffSummary.textContent = draft ? `${draft.sourceRows.length} source rows | ${included.length} included items | ${warnings} to review` : "No file loaded";
+  els.takeoffHead.innerHTML = `<tr>${["Include", "Category", "Item Description", "Quantity", "Units", "Area / Building", "Drawing #", "Notes", "Review"].map((header) => `<th>${header}</th>`).join("")}</tr>`;
+  if (!draft) {
+    els.takeoffBody.innerHTML = `<tr><td colspan="9" class="empty">Import a Bluebeam CSV to begin.</td></tr>`;
+    return;
+  }
+  els.takeoffBody.innerHTML = draft.rows.map((row) => `<tr data-takeoff-row="${escapeHtml(row.id)}" class="${row.included ? "" : "takeoff-excluded"}">
+    <td><input type="checkbox" data-takeoff-field="included" ${row.included ? "checked" : ""} aria-label="Include item" /></td>
+    <td><input data-takeoff-field="category" value="${escapeHtml(row.category)}" list="takeoffCategoryOptions" /></td>
+    <td><textarea data-takeoff-field="description" rows="2">${escapeHtml(row.description)}</textarea></td>
+    <td><input type="number" min="0" step="any" data-takeoff-field="quantity" value="${escapeHtml(row.quantity)}" /></td>
+    <td><input data-takeoff-field="unit" value="${escapeHtml(row.unit)}" /></td>
+    <td><input data-takeoff-field="area" value="${escapeHtml(row.area)}" /></td>
+    <td><input data-takeoff-field="drawing" value="${escapeHtml(row.drawing)}" /></td>
+    <td><textarea data-takeoff-field="notes" rows="2">${escapeHtml(row.notes)}</textarea></td>
+    <td>${row.warnings.length ? `<details><summary>${row.warnings.length} check${row.warnings.length === 1 ? "" : "s"}</summary>${row.warnings.map((warning) => `<p>${escapeHtml(warning)}</p>`).join("")}</details>` : "Ready"}<small>${row.sourceRows.length} source row${row.sourceRows.length === 1 ? "" : "s"}</small></td>
+  </tr>`).join("");
+}
+
+async function loadTakeoffFile(file) {
+  if (!file) return;
+  if (!/\.csv$/i.test(file.name)) return alert("Choose a Bluebeam CSV file.");
+  if (file.size > 10 * 1024 * 1024) return alert("Choose a CSV file smaller than 10 MB.");
+  try {
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: "", raw: false });
+    state.takeoffDraft = parseBluebeamTakeoff(matrix, file.name);
+    renderTakeoff();
+  } catch (error) {
+    alert(`The Bluebeam CSV could not be imported: ${error.message}`);
+  } finally {
+    els.takeoffFile.value = "";
+  }
+}
+
+function addTakeoffRow() {
+  if (!state.takeoffDraft) return;
+  state.takeoffDraft.rows.push({
+    id: `takeoff-manual-${Date.now()}`,
+    included: true,
+    category: "REVIEW / OTHER",
+    description: "",
+    quantity: 1,
+    unit: "EA",
+    area: "",
+    drawing: "",
+    notes: "Manually added item",
+    warnings: ["Complete and review this manually added item"],
+    sourceRows: [],
+  });
+  renderTakeoff();
+}
+
+function exportTakeoffExcel() {
+  const draft = state.takeoffDraft;
+  if (!draft) return;
+  const project = state.projects.find((item) => item.id === els.takeoffProject.value);
+  const provider = clean(els.takeoffProvider.value);
+  const rows = draft.rows.filter((row) => row.included);
+  const worksheet = XLSX.utils.aoa_to_sheet([
+    ["Project", project?.name || ""],
+    ["Provider", provider],
+    ["Source File", draft.fileName],
+    ["Imported", new Date(draft.importedAt).toLocaleString()],
+    [],
+    ["CATEGORY", "ITEM DESCRIPTION", "QUANTITY", "UNITS", "AREA / BUILDING", "DRAWING #", "PROVIDED BY:", "NOTES", "SOURCE CSV ROWS"],
+    ...rows.map((row) => [row.category, row.description, row.quantity, row.unit, row.area, row.drawing, provider, row.notes, row.sourceRows.join(", ")]),
+  ]);
+  worksheet["!cols"] = [{ wch: 24 }, { wch: 48 }, { wch: 12 }, { wch: 10 }, { wch: 24 }, { wch: 16 }, { wch: 24 }, { wch: 42 }, { wch: 18 }];
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Material Takeoff");
+  XLSX.writeFile(workbook, `${safeFileName(project?.name || "project")}-material-takeoff.xlsx`);
+}
+
+function importTakeoffToMaterialLog() {
+  if (!requireSharedEditing() || !state.takeoffDraft) return;
+  const project = state.projects.find((item) => item.id === els.takeoffProject.value);
+  if (!project) return;
+  const included = state.takeoffDraft.rows.filter((row) => row.included && clean(row.description) && takeoffNumber(row.quantity) !== null);
+  if (!included.length) return alert("There are no complete included items to import.");
+  if (!confirm(`Add ${included.length} takeoff item${included.length === 1 ? "" : "s"} to the material log for "${project.name}"?`)) return;
+  const provider = clean(els.takeoffProvider.value);
+  const importedAt = new Date();
+  const newRows = included.map((item, index) => {
+    const row = createBlankItem();
+    row._rowNumber = `takeoff-${Date.now()}-${index}`;
+    row[FIELD.category] = clean(item.category);
+    row[FIELD.item] = clean(item.description);
+    row[FIELD.quantity] = takeoffNumber(item.quantity);
+    row[FIELD.units] = clean(item.unit);
+    row[FIELD.provider] = provider;
+    row[FIELD.area] = clean(item.area);
+    row[FIELD.drawing] = clean(item.drawing);
+    row[FIELD.notes] = serializeNotes([{ timestamp: formatNoteTimestamp(importedAt), initials: state.userInitials || actorLabel(), text: [clean(item.notes), `Imported from Bluebeam CSV ${state.takeoffDraft.fileName}; source row${item.sourceRows.length === 1 ? "" : "s"} ${item.sourceRows.join(", ") || "manual"}`].filter(Boolean).join(". ") }]);
+    row._updatedAt = importedAt.toISOString();
+    row._updatedBy = actorLabel();
+    return row;
+  });
+  const projectRows = project.id === state.activeProjectId ? state.rows : loadRowsForProject(project);
+  const mergedRows = [...newRows, ...projectRows];
+  state.rowsByProject[project.id] = mergedRows;
+  localStorage.setItem(projectRowsKey(project.id), JSON.stringify(mergedRows));
+  if (project.id === state.activeProjectId) {
+    state.rows = mergedRows;
+    state.filtered = state.rows.filter(matchesFilters);
+  }
+  const categories = included.map((row) => clean(row.category)).filter(Boolean);
+  state.adminLists.categories = uniqueSorted([...state.adminLists.categories, ...categories]);
+  if (provider) state.adminLists.suppliers = cleanSupplierList([...state.adminLists.suppliers, provider]);
+  localStorage.setItem(ADMIN_PREF_KEY, JSON.stringify(state.adminLists));
+  queueSharedSave();
+  alert(`${newRows.length} item${newRows.length === 1 ? "" : "s"} added to ${project.name}.`);
+  state.activeProjectId = project.id;
+  localStorage.setItem(ACTIVE_PROJECT_PREF_KEY, project.id);
+  state.rows = mergedRows;
+  state.deletedRowKeys = new Set(state.deletedRowsByProject[project.id] || []);
+  state.filtered = state.rows.filter(matchesFilters);
+  populateProjectSelect();
+  populateGlobalFilters();
+  setView("log");
+}
+
 function renderDevelopmentNotes() {
   const disabled = canEditSharedData() ? "" : "disabled";
   const notes = [...state.developmentNotes].sort((a, b) => {
@@ -6332,6 +6613,7 @@ function render() {
   renderLog();
   renderProcurement();
   renderProviderReport();
+  renderTakeoff();
   renderDevelopmentNotes();
   renderAdmin();
   renderDocuments();
@@ -6345,6 +6627,7 @@ function renderView(view) {
   if (view === "log") renderLog();
   if (view === "procurement") renderProcurement();
   if (view === "reports") renderProviderReport();
+  if (view === "takeoff") renderTakeoff();
   if (view === "development") renderDevelopmentNotes();
   if (view === "admin") {
     renderAdmin();
@@ -6398,6 +6681,7 @@ function setView(view) {
     log: "Material Log",
     procurement: "Procurement",
     reports: "Reports",
+    takeoff: "Takeoff Import",
     import: "Import Log",
     development: "Development Notes",
     admin: "Admin",
@@ -6411,7 +6695,7 @@ function setView(view) {
   if (els.tableScrollTop) {
     els.tableScrollTop.style.display = showColumnControls ? "block" : "none";
   }
-  document.querySelector(".filters").style.display = ["admin", "development", "reports", "import"].includes(view) ? "none" : "grid";
+  document.querySelector(".filters").style.display = ["admin", "development", "reports", "takeoff", "import"].includes(view) ? "none" : "grid";
   if (!showColumnControls) {
     els.columnMenu.hidden = true;
     els.columnToggle.setAttribute("aria-expanded", "false");
@@ -6566,6 +6850,41 @@ async function init() {
   els.reportProvider.addEventListener("change", renderProviderReport);
   els.printProviderReport.addEventListener("click", printProviderReport);
   els.exportProviderReport.addEventListener("click", exportProviderReport);
+
+  els.takeoffFile.addEventListener("change", () => loadTakeoffFile(els.takeoffFile.files?.[0]));
+  els.takeoffDropZone.addEventListener("click", () => els.takeoffFile.click());
+  els.takeoffDropZone.addEventListener("keydown", (event) => {
+    if (!["Enter", " "].includes(event.key)) return;
+    event.preventDefault();
+    els.takeoffFile.click();
+  });
+  ["dragenter", "dragover"].forEach((eventName) => els.takeoffDropZone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    els.takeoffDropZone.classList.add("is-drag-over");
+    event.dataTransfer.dropEffect = "copy";
+  }));
+  ["dragleave", "drop"].forEach((eventName) => els.takeoffDropZone.addEventListener(eventName, () => els.takeoffDropZone.classList.remove("is-drag-over")));
+  els.takeoffDropZone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    loadTakeoffFile(event.dataTransfer.files?.[0]);
+  });
+  els.takeoffBody.addEventListener("change", (event) => {
+    const row = state.takeoffDraft?.rows.find((item) => item.id === event.target.closest("[data-takeoff-row]")?.dataset.takeoffRow);
+    const field = event.target.dataset.takeoffField;
+    if (!row || !field) return;
+    if (field === "included") row.included = event.target.checked;
+    else if (field === "quantity") row.quantity = takeoffNumber(event.target.value) ?? 0;
+    else row[field] = event.target.value;
+    renderTakeoff();
+  });
+  els.takeoffAddRow.addEventListener("click", addTakeoffRow);
+  els.takeoffExport.addEventListener("click", exportTakeoffExcel);
+  els.takeoffImport.addEventListener("click", importTakeoffToMaterialLog);
+  els.takeoffClear.addEventListener("click", () => {
+    if (state.takeoffDraft && !confirm("Clear the current takeoff review?")) return;
+    state.takeoffDraft = null;
+    renderTakeoff();
+  });
 
   els.downloadTemplate.addEventListener("click", downloadImportTemplate);
 

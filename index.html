@@ -38,6 +38,7 @@
           <button class="nav-tab" data-view="log" type="button">Material Log</button>
           <button class="nav-tab" data-view="procurement" type="button">Procurement</button>
           <button class="nav-tab" data-view="reports" type="button">Reports</button>
+          <button class="nav-tab" data-view="takeoff" type="button">Takeoff Import</button>
           <button class="nav-tab" data-view="import" type="button">Import Log</button>
           <button class="nav-tab" data-view="development" type="button">Development Notes</button>
           <button class="nav-tab" data-view="admin" type="button">Admin</button>
@@ -198,6 +199,40 @@
               <table class="report-table">
                 <thead id="providerReportHead"></thead>
                 <tbody id="providerReportBody"></tbody>
+              </table>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="takeoffView">
+          <div class="takeoff-workspace">
+            <section class="panel takeoff-controls">
+              <div class="section-heading">
+                <div><h3>Bluebeam Material Takeoff</h3><p class="meta">Import, review, export, or add takeoff items to a project log.</p></div>
+                <span id="takeoffSummary">No file loaded</span>
+              </div>
+              <div class="takeoff-control-grid">
+                <label>Import To Project<select id="takeoffProjectSelect"></select></label>
+                <label>Default Provider<select id="takeoffProviderSelect"></select></label>
+                <label class="takeoff-file-field">Bluebeam CSV<input id="takeoffFileInput" type="file" accept=".csv,text/csv" /></label>
+              </div>
+              <div class="import-drop-zone" id="takeoffDropZone" role="button" tabindex="0">
+                <strong>Drop a Bluebeam CSV here</strong>
+                <span>or select a CSV file above</span>
+                <small id="takeoffFileName">No file selected</small>
+              </div>
+              <div class="takeoff-actions">
+                <button class="ghost-button" id="takeoffAddRowButton" type="button" disabled>Add Item</button>
+                <button class="ghost-button" id="takeoffExportButton" type="button" disabled>Export Excel</button>
+                <button class="ghost-button primary-action" id="takeoffImportButton" type="button" disabled>Import Included Items to Material Log</button>
+                <button class="text-button neutral" id="takeoffClearButton" type="button" disabled>Clear</button>
+              </div>
+              <datalist id="takeoffCategoryOptions"></datalist>
+            </section>
+            <section class="table-shell takeoff-table-shell">
+              <table class="report-table takeoff-review-table">
+                <thead id="takeoffHead"></thead>
+                <tbody id="takeoffBody"><tr><td class="empty">Import a Bluebeam CSV to begin.</td></tr></tbody>
               </table>
             </section>
           </div>
@@ -546,6 +581,6 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=unsubmitted-report1"></script>
+    <script src="./app.js?v=material-takeoff1"></script>
   </body>
 </html>
