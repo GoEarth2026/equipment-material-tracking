@@ -214,6 +214,7 @@
               <div class="takeoff-control-grid">
                 <label>Import To Project<select id="takeoffProjectSelect"></select></label>
                 <label>Default Provider<select id="takeoffProviderSelect"></select></label>
+                <label>Takeoff Completed<input id="takeoffCompletedDate" type="date" /></label>
                 <label class="takeoff-file-field">Bluebeam CSV<input id="takeoffFileInput" type="file" accept=".csv,text/csv" /></label>
               </div>
               <div class="import-drop-zone" id="takeoffDropZone" role="button" tabindex="0">
@@ -224,6 +225,7 @@
               <div class="takeoff-actions">
                 <button class="ghost-button" id="takeoffAddRowButton" type="button" disabled>Add Item</button>
                 <button class="ghost-button" id="takeoffExportButton" type="button" disabled>Export Excel</button>
+                <button class="ghost-button" id="takeoffPrintButton" type="button" disabled>Print Vendor Pricing Request</button>
                 <button class="ghost-button primary-action" id="takeoffImportButton" type="button" disabled>Import Included Items to Material Log</button>
                 <button class="text-button neutral" id="takeoffClearButton" type="button" disabled>Clear</button>
               </div>
@@ -581,6 +583,6 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=material-takeoff1"></script>
+    <script src="./app.js?v=vendor-pricing-print1"></script>
   </body>
 </html>

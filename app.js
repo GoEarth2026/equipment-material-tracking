@@ -228,6 +228,7 @@ const els = {
   exportProviderReport: document.querySelector("#exportProviderReportButton"),
   takeoffProject: document.querySelector("#takeoffProjectSelect"),
   takeoffProvider: document.querySelector("#takeoffProviderSelect"),
+  takeoffCompletedDate: document.querySelector("#takeoffCompletedDate"),
   takeoffFile: document.querySelector("#takeoffFileInput"),
   takeoffDropZone: document.querySelector("#takeoffDropZone"),
   takeoffFileName: document.querySelector("#takeoffFileName"),
@@ -236,6 +237,7 @@ const els = {
   takeoffBody: document.querySelector("#takeoffBody"),
   takeoffAddRow: document.querySelector("#takeoffAddRowButton"),
   takeoffExport: document.querySelector("#takeoffExportButton"),
+  takeoffPrint: document.querySelector("#takeoffPrintButton"),
   takeoffImport: document.querySelector("#takeoffImportButton"),
   takeoffClear: document.querySelector("#takeoffClearButton"),
   takeoffCategoryOptions: document.querySelector("#takeoffCategoryOptions"),
@@ -5625,6 +5627,7 @@ function parseBluebeamTakeoff(matrix, fileName) {
   return {
     fileName,
     importedAt: new Date().toISOString(),
+    completedDate: new Date().toISOString().slice(0, 10),
     sourceRows,
     rows: [...grouped.values()].map((row) => ({ ...row, quantity: Number(row.quantity.toFixed(4)) })),
   };
@@ -5647,8 +5650,9 @@ function renderTakeoff() {
   populateTakeoffControls();
   const draft = state.takeoffDraft;
   const hasDraft = Boolean(draft);
-  [els.takeoffAddRow, els.takeoffExport, els.takeoffImport, els.takeoffClear].forEach((button) => { button.disabled = !hasDraft; });
+  [els.takeoffAddRow, els.takeoffExport, els.takeoffPrint, els.takeoffImport, els.takeoffClear].forEach((button) => { button.disabled = !hasDraft; });
   els.takeoffImport.disabled = !hasDraft || !canEditSharedData();
+  els.takeoffCompletedDate.value = draft?.completedDate || new Date().toISOString().slice(0, 10);
   els.takeoffFileName.textContent = draft?.fileName || "No file selected";
   const included = draft?.rows.filter((row) => row.included) || [];
   const warnings = included.filter((row) => row.warnings.length).length;
@@ -5716,7 +5720,7 @@ function exportTakeoffExcel() {
     ["Project", project?.name || ""],
     ["Provider", provider],
     ["Source File", draft.fileName],
-    ["Imported", new Date(draft.importedAt).toLocaleString()],
+    ["Takeoff Completed", draft.completedDate],
     [],
     ["CATEGORY", "ITEM DESCRIPTION", "QUANTITY", "UNITS", "AREA / BUILDING", "DRAWING #", "PROVIDED BY:", "NOTES", "SOURCE CSV ROWS"],
     ...rows.map((row) => [row.category, row.description, row.quantity, row.unit, row.area, row.drawing, provider, row.notes, row.sourceRows.join(", ")]),
@@ -5725,6 +5729,62 @@ function exportTakeoffExcel() {
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "Material Takeoff");
   XLSX.writeFile(workbook, `${safeFileName(project?.name || "project")}-material-takeoff.xlsx`);
+}
+
+function takeoffDisplayDate(value) {
+  if (!clean(value)) return "";
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? clean(value) : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function printTakeoffPricingRequest() {
+  const draft = state.takeoffDraft;
+  if (!draft) return;
+  const project = state.projects.find((item) => item.id === els.takeoffProject.value);
+  const logoUrl = new URL("./neem-logo.jpg", location.href).href;
+  const included = draft.rows.filter((row) => row.included && clean(row.description));
+  if (!included.length) return alert("There are no included items to print.");
+  const categories = [];
+  const grouped = new Map();
+  included.forEach((row) => {
+    const category = clean(row.category) || "REVIEW / OTHER";
+    if (!grouped.has(category)) {
+      grouped.set(category, []);
+      categories.push(category);
+    }
+    grouped.get(category).push(row);
+  });
+  const tables = categories.map((category) => `<table class="materials">
+    <colgroup><col class="item"><col class="qty"><col class="units"><col class="notes"><col class="price"><col class="extended"></colgroup>
+    <thead><tr><th colspan="6" class="category">${escapeHtml(category)}</th></tr><tr><th>ITEM</th><th>QTY</th><th>UNITS</th><th>NOTES</th><th>UNIT COST</th><th>EXTENDED COST</th></tr></thead>
+    <tbody>${grouped.get(category).map((row) => `<tr><td>${escapeHtml(row.description)}</td><td class="number">${escapeHtml(row.quantity)}</td><td>${escapeHtml(row.unit)}</td><td>${escapeHtml(row.notes)}</td><td></td><td></td></tr>`).join("")}</tbody>
+  </table>`).join("");
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) return alert("Allow pop-ups to print the vendor pricing request.");
+  printWindow.document.open();
+  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(project?.name || "Project")} - Vendor Pricing Request</title><style>
+    @page { size: letter portrait; margin: 0.45in; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt Arial, sans-serif; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #111; font: 9pt Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    header { display: grid; grid-template-columns: 1fr 190px 1fr; gap: 14px; align-items: center; margin: 0 0 22px; }
+    header p { margin: 3px 0; }
+    header img { display: block; width: 190px; height: auto; }
+    .header-right { text-align: right; }
+    .materials { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 18px; }
+    .materials col.item { width: 43%; } .materials col.qty { width: 6%; } .materials col.units { width: 7%; }
+    .materials col.notes { width: 18%; } .materials col.price, .materials col.extended { width: 13%; }
+    .materials th, .materials td { border: 1px solid #222; padding: 3px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    .materials th { font-size: 8pt; font-weight: 400; }
+    .materials .category { background: #e8e8e8; font-size: 10pt; font-weight: 700; }
+    .number { text-align: right; white-space: nowrap; }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; }
+  </style></head><body>
+    <header><div><p>${escapeHtml(project?.name || "Project")}</p><p>NORTHEAST EARTH MECHANICS, LLC</p></div><img src="${escapeHtml(logoUrl)}" alt="Northeast Earth Mechanics, LLC"><div class="header-right"><p>TAKEOFF COMPLETED: ${escapeHtml(takeoffDisplayDate(draft.completedDate))}</p></div></header>
+    ${tables}
+    <script>window.addEventListener("load",()=>{window.focus();window.print();});<\/script>
+  </body></html>`);
+  printWindow.document.close();
 }
 
 function importTakeoffToMaterialLog() {
@@ -6879,7 +6939,11 @@ async function init() {
   });
   els.takeoffAddRow.addEventListener("click", addTakeoffRow);
   els.takeoffExport.addEventListener("click", exportTakeoffExcel);
+  els.takeoffPrint.addEventListener("click", printTakeoffPricingRequest);
   els.takeoffImport.addEventListener("click", importTakeoffToMaterialLog);
+  els.takeoffCompletedDate.addEventListener("change", () => {
+    if (state.takeoffDraft) state.takeoffDraft.completedDate = els.takeoffCompletedDate.value;
+  });
   els.takeoffClear.addEventListener("click", () => {
     if (state.takeoffDraft && !confirm("Clear the current takeoff review?")) return;
     state.takeoffDraft = null;
