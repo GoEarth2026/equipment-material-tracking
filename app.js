@@ -221,6 +221,8 @@ const els = {
   reportGroup: document.querySelector("#reportGroupSelect"),
   reportProject: document.querySelector("#reportProjectSelect"),
   reportProvider: document.querySelector("#reportProviderSelect"),
+  reportPricingDateControl: document.querySelector("#reportPricingDateControl"),
+  reportPricingDate: document.querySelector("#reportPricingDate"),
   providerReportSummary: document.querySelector("#providerReportSummary"),
   providerReportHead: document.querySelector("#providerReportHead"),
   providerReportBody: document.querySelector("#providerReportBody"),
@@ -228,7 +230,6 @@ const els = {
   exportProviderReport: document.querySelector("#exportProviderReportButton"),
   takeoffProject: document.querySelector("#takeoffProjectSelect"),
   takeoffProvider: document.querySelector("#takeoffProviderSelect"),
-  takeoffCompletedDate: document.querySelector("#takeoffCompletedDate"),
   takeoffFile: document.querySelector("#takeoffFileInput"),
   takeoffDropZone: document.querySelector("#takeoffDropZone"),
   takeoffFileName: document.querySelector("#takeoffFileName"),
@@ -237,7 +238,6 @@ const els = {
   takeoffBody: document.querySelector("#takeoffBody"),
   takeoffAddRow: document.querySelector("#takeoffAddRowButton"),
   takeoffExport: document.querySelector("#takeoffExportButton"),
-  takeoffPrint: document.querySelector("#takeoffPrintButton"),
   takeoffImport: document.querySelector("#takeoffImportButton"),
   takeoffClear: document.querySelector("#takeoffClearButton"),
   takeoffCategoryOptions: document.querySelector("#takeoffCategoryOptions"),
@@ -4970,12 +4970,40 @@ function itemHasBeenSubmitted(project, row) {
   ));
 }
 
+function vendorPricingReportItems() {
+  const provider = clean(els.reportProvider.value || "all");
+  return selectedBulkRows()
+    .filter((row) => provider === "all" || (clean(row[FIELD.provider]) || "No provider") === provider)
+    .map((row) => ({ project: activeProject(), row }));
+}
+
 function genericReportDefinition() {
   const reportType = els.reportType.value;
   const items = selectedReportItems();
   const projectLabel = selectedOptionLabel(els.reportProject);
   const providerLabel = selectedOptionLabel(els.reportProvider);
   const suffix = `${projectLabel} - ${providerLabel}`;
+
+  if (reportType === "vendor-pricing") {
+    const selectedItems = vendorPricingReportItems();
+    const rows = selectedItems
+      .sort((a, b) => clean(a.row[FIELD.category]).localeCompare(clean(b.row[FIELD.category])) || reportItemLabel(a.row).localeCompare(reportItemLabel(b.row)))
+      .map(({ row }) => ({
+        category: clean(row[FIELD.category]) || "REVIEW / OTHER",
+        cells: [clean(row[FIELD.category]) || "REVIEW / OTHER", reportItemLabel(row), row[FIELD.quantity] ?? "", clean(row[FIELD.units]), notesForExport(row[FIELD.notes]), "", ""],
+      }));
+    return {
+      title: `Vendor Pricing Request - ${activeProject()?.name || projectLabel} - ${providerLabel}`,
+      headers: ["Category", "Item", "Qty", "Units", "Notes", "Unit Cost", "Extended Cost"],
+      rows,
+      summaries: [
+        ["Selected Items", rows.length],
+        ["Categories", new Set(rows.map((line) => line.category)).size],
+        ["Provider", providerLabel],
+        ["Project", activeProject()?.name || projectLabel],
+      ],
+    };
+  }
 
   if (reportType === "submittal-log") {
     const selectedProjects = selectedReportProjects();
@@ -5320,8 +5348,16 @@ function renderGenericReport() {
 
 function renderProviderReport() {
   if (!els.reportProject || !els.reportProvider || !els.reportType) return;
+  const isVendorPricing = els.reportType.value === "vendor-pricing";
   els.reportGroupControl.hidden = els.reportType.value !== "material-summary";
+  els.reportPricingDateControl.hidden = !isVendorPricing;
+  if (!els.reportPricingDate.value) els.reportPricingDate.value = new Date().toISOString().slice(0, 10);
   populateReportFilters();
+  els.reportProject.disabled = isVendorPricing;
+  if (isVendorPricing) {
+    els.reportProject.value = state.activeProjectId;
+    populateReportFilters();
+  }
   if (els.reportType.value === "po-invoice") {
     renderPoInvoiceReport();
   } else {
@@ -5506,7 +5542,8 @@ function printGenericReport() {
 }
 
 function printProviderReport() {
-  if (els.reportType.value === "po-invoice") printPoInvoiceReport();
+  if (els.reportType.value === "vendor-pricing") printVendorPricingRequest();
+  else if (els.reportType.value === "po-invoice") printPoInvoiceReport();
   else printGenericReport();
 }
 
@@ -5650,9 +5687,8 @@ function renderTakeoff() {
   populateTakeoffControls();
   const draft = state.takeoffDraft;
   const hasDraft = Boolean(draft);
-  [els.takeoffAddRow, els.takeoffExport, els.takeoffPrint, els.takeoffImport, els.takeoffClear].forEach((button) => { button.disabled = !hasDraft; });
+  [els.takeoffAddRow, els.takeoffExport, els.takeoffImport, els.takeoffClear].forEach((button) => { button.disabled = !hasDraft; });
   els.takeoffImport.disabled = !hasDraft || !canEditSharedData();
-  els.takeoffCompletedDate.value = draft?.completedDate || new Date().toISOString().slice(0, 10);
   els.takeoffFileName.textContent = draft?.fileName || "No file selected";
   const included = draft?.rows.filter((row) => row.included) || [];
   const warnings = included.filter((row) => row.warnings.length).length;
@@ -5737,13 +5773,17 @@ function takeoffDisplayDate(value) {
   return Number.isNaN(date.getTime()) ? clean(value) : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
-function printTakeoffPricingRequest() {
-  const draft = state.takeoffDraft;
-  if (!draft) return;
-  const project = state.projects.find((item) => item.id === els.takeoffProject.value);
+function printVendorPricingRequest() {
+  const project = activeProject();
   const logoUrl = new URL("./neem-logo.jpg", location.href).href;
-  const included = draft.rows.filter((row) => row.included && clean(row.description));
-  if (!included.length) return alert("There are no included items to print.");
+  const included = vendorPricingReportItems().map(({ row }) => ({
+    category: clean(row[FIELD.category]) || "REVIEW / OTHER",
+    description: reportItemLabel(row),
+    quantity: row[FIELD.quantity] ?? "",
+    unit: clean(row[FIELD.units]),
+    notes: notesForExport(row[FIELD.notes]),
+  }));
+  if (!included.length) return alert("Select material-log items before printing this report.");
   const categories = [];
   const grouped = new Map();
   included.forEach((row) => {
@@ -5780,7 +5820,7 @@ function printTakeoffPricingRequest() {
     thead { display: table-header-group; }
     tr { break-inside: avoid; }
   </style></head><body>
-    <header><div><p>${escapeHtml(project?.name || "Project")}</p><p>NORTHEAST EARTH MECHANICS, LLC</p></div><img src="${escapeHtml(logoUrl)}" alt="Northeast Earth Mechanics, LLC"><div class="header-right"><p>TAKEOFF COMPLETED: ${escapeHtml(takeoffDisplayDate(draft.completedDate))}</p></div></header>
+    <header><div><p>${escapeHtml(project?.name || "Project")}</p><p>NORTHEAST EARTH MECHANICS, LLC</p></div><img src="${escapeHtml(logoUrl)}" alt="Northeast Earth Mechanics, LLC"><div class="header-right"><p>TAKEOFF COMPLETED: ${escapeHtml(takeoffDisplayDate(els.reportPricingDate.value))}</p></div></header>
     ${tables}
     <script>window.addEventListener("load",()=>{window.focus();window.print();});<\/script>
   </body></html>`);
@@ -6939,11 +6979,7 @@ async function init() {
   });
   els.takeoffAddRow.addEventListener("click", addTakeoffRow);
   els.takeoffExport.addEventListener("click", exportTakeoffExcel);
-  els.takeoffPrint.addEventListener("click", printTakeoffPricingRequest);
   els.takeoffImport.addEventListener("click", importTakeoffToMaterialLog);
-  els.takeoffCompletedDate.addEventListener("change", () => {
-    if (state.takeoffDraft) state.takeoffDraft.completedDate = els.takeoffCompletedDate.value;
-  });
   els.takeoffClear.addEventListener("click", () => {
     if (state.takeoffDraft && !confirm("Clear the current takeoff review?")) return;
     state.takeoffDraft = null;
