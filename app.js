@@ -195,6 +195,7 @@ const els = {
   bulkAddNote: document.querySelector("#bulkAddNoteButton"),
   createSubmittal: document.querySelector("#createSubmittalButton"),
   bulkApply: document.querySelector("#bulkApplyButton"),
+  bulkDelete: document.querySelector("#bulkDeleteButton"),
   bulkClear: document.querySelector("#bulkClearButton"),
   exportExcel: document.querySelector("#exportExcelButton"),
   printLog: document.querySelector("#printLogButton"),
@@ -3623,6 +3624,7 @@ function renderBulkEditPanel() {
   const headers = bulkEditableHeaders();
   els.bulkSelectionCount.textContent = `${selectedCount} row${selectedCount === 1 ? "" : "s"} selected`;
   if (els.bulkAddNote) els.bulkAddNote.disabled = !canEditSharedData() || selectedCount === 0;
+  if (els.bulkDelete) els.bulkDelete.disabled = !canEditSharedData() || selectedCount === 0;
   if (els.createSubmittal) els.createSubmittal.disabled = !canEditSharedData() || selectedCount === 0;
   els.bulkColumnList.innerHTML = headers.map((header) => `
     <label>
@@ -3698,6 +3700,33 @@ function toggleVisibleBulkRows(checked) {
 function clearBulkSelection() {
   state.selectedBulkRows.clear();
   renderLog();
+}
+
+function deleteSelectedItems() {
+  if (!requireSharedEditing()) return;
+  const rows = selectedBulkRows();
+  if (!rows.length) {
+    alert("Select at least one row first.");
+    return;
+  }
+  const count = rows.length;
+  if (!confirm(`Permanently remove ${count} selected item${count === 1 ? "" : "s"} from this project's material log?`)) return;
+  const selectedKeys = new Set(rows.map(rowKey));
+  rows.forEach((row) => {
+    const label = clean(row[FIELD.tag]) || clean(row[FIELD.item]) || "Material item";
+    recordActivity(row, "Item", label, null, "removed");
+    state.deletedRowKeys.add(rowKey(row));
+  });
+  state.rows = state.rows.filter((row) => !selectedKeys.has(rowKey(row)));
+  state.selectedBulkRows.clear();
+  saveDeletedItems();
+  localStorage.setItem(ADDED_ITEMS_PREF_KEY, JSON.stringify(state.rows.filter(isAddedRow)));
+  saveRowOrder();
+  state.filtered = state.rows.filter(matchesFilters);
+  renderLog();
+  renderDashboard();
+  renderProcurement();
+  setSyncStatus(`Deleted ${count} item${count === 1 ? "" : "s"} - saving...`, "pending");
 }
 
 function bulkNormalizedValue(header, value) {
@@ -6919,6 +6948,8 @@ async function init() {
   });
 
   els.bulkApply.addEventListener("click", applyBulkEdit);
+
+  els.bulkDelete.addEventListener("click", deleteSelectedItems);
 
   els.bulkAddNote.addEventListener("click", openBulkNoteDialog);
 

@@ -402,6 +402,17 @@ textarea:disabled {
   gap: 8px;
 }
 
+.ghost-button.danger-action {
+  border-color: #d9a19c;
+  background: #fff4f2;
+  color: var(--danger);
+}
+
+.ghost-button.danger-action:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: #ffe8e5;
+}
+
 .bulk-select-all {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);

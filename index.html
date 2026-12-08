@@ -127,7 +127,7 @@
           <section class="bulk-edit-panel" id="bulkEditPanel" hidden>
             <div>
               <strong id="bulkSelectionCount">0 rows selected</strong>
-              <span>Select rows in the Actions column, choose columns, then enter the shared value.</span>
+              <span>Select rows in the Actions column, then edit, add a note, or delete the selected items.</span>
             </div>
             <div class="bulk-column-list" id="bulkColumnList"></div>
             <label>
@@ -137,6 +137,7 @@
             <div class="bulk-edit-actions">
               <button class="ghost-button" id="bulkAddNoteButton" type="button">Add Note to Selected Rows</button>
               <button class="ghost-button" id="bulkApplyButton" type="button">Apply to Selected Rows</button>
+              <button class="ghost-button danger-action" id="bulkDeleteButton" type="button">Delete Selected Items</button>
               <button class="ghost-button" id="bulkClearButton" type="button">Clear Selection</button>
             </div>
           </section>
@@ -586,6 +587,6 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=log-pricing-report1"></script>
+    <script src="./app.js?v=bulk-delete1"></script>
   </body>
 </html>
