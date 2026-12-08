@@ -1856,10 +1856,6 @@ function notesForExport(value) {
   }).join("\n");
 }
 
-function combinedItemNotes(row) {
-  return [clean(row[FIELD.importNotes]), notesForExport(row[FIELD.notes])].filter(Boolean).join("\n");
-}
-
 function deliveriesForExport(row) {
   return rowDeliveries(row).map((delivery, index) => {
     const parts = [
@@ -5027,7 +5023,7 @@ function genericReportDefinition() {
       .sort((a, b) => clean(a.row[FIELD.category]).localeCompare(clean(b.row[FIELD.category])) || reportItemLabel(a.row).localeCompare(reportItemLabel(b.row)))
       .map(({ row }) => ({
         category: clean(row[FIELD.category]) || "REVIEW / OTHER",
-        cells: [clean(row[FIELD.category]) || "REVIEW / OTHER", reportItemLabel(row), row[FIELD.quantity] ?? "", clean(row[FIELD.units]), combinedItemNotes(row), "", ""],
+        cells: [clean(row[FIELD.category]) || "REVIEW / OTHER", reportItemLabel(row), row[FIELD.quantity] ?? "", clean(row[FIELD.units]), notesForExport(row[FIELD.notes]), "", ""],
       }));
     return {
       title: `Vendor Pricing Request - ${activeProject()?.name || projectLabel} - ${providerLabel}`,
@@ -5818,7 +5814,7 @@ function printVendorPricingRequest() {
     description: reportItemLabel(row),
     quantity: row[FIELD.quantity] ?? "",
     unit: clean(row[FIELD.units]),
-    notes: combinedItemNotes(row),
+    notes: notesForExport(row[FIELD.notes]),
   }));
   if (!included.length) return alert("Select material-log items before printing this report.");
   const categories = [];
