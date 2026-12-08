@@ -36,6 +36,7 @@ const FIELD = {
   deliveries: "Deliveries",
   stored: "Stored Location",
   remaining: "DAYS REMAININIG",
+  importNotes: "IMPORT NOTES",
   notes: "NOTES",
 };
 
@@ -107,6 +108,7 @@ const DEFAULT_COLUMN_WIDTH = 150;
 const DEFAULT_WIDE_COLUMN_WIDTHS = {
   [FIELD.submittalFiles]: 280,
   [FIELD.deliveries]: 360,
+  [FIELD.importNotes]: 280,
   [FIELD.notes]: 280,
 };
 const MIN_COLUMN_WIDTH = 80;
@@ -1854,6 +1856,10 @@ function notesForExport(value) {
   }).join("\n");
 }
 
+function combinedItemNotes(row) {
+  return [clean(row[FIELD.importNotes]), notesForExport(row[FIELD.notes])].filter(Boolean).join("\n");
+}
+
 function deliveriesForExport(row) {
   return rowDeliveries(row).map((delivery, index) => {
     const parts = [
@@ -2123,6 +2129,7 @@ function importHeaderLookup(headers) {
     CATEGORY: FIELD.category,
     NOTES: FIELD.notes,
     NOTE: FIELD.notes,
+    IMPORTNOTES: FIELD.importNotes,
     OTY: FIELD.quantity,
     QTY: FIELD.quantity,
     QUANTITY: FIELD.quantity,
@@ -2852,6 +2859,7 @@ function matchesFilters(row) {
     displayValue(row, FIELD.system),
     row[FIELD.submittal],
     row[FIELD.status],
+    row[FIELD.importNotes],
     row[FIELD.notes],
   ].join(" "));
 
@@ -3085,7 +3093,7 @@ function dateConflict(row, header) {
 }
 
 function logHeaders() {
-  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.notes];
+  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
 }
 
 function orderedLogHeaders() {
@@ -4568,7 +4576,7 @@ function bindRemoveButtons() {
 }
 
 function allTableHeaders() {
-  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.notes];
+  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
 }
 
 function saveColumnPrefs() {
@@ -5019,7 +5027,7 @@ function genericReportDefinition() {
       .sort((a, b) => clean(a.row[FIELD.category]).localeCompare(clean(b.row[FIELD.category])) || reportItemLabel(a.row).localeCompare(reportItemLabel(b.row)))
       .map(({ row }) => ({
         category: clean(row[FIELD.category]) || "REVIEW / OTHER",
-        cells: [clean(row[FIELD.category]) || "REVIEW / OTHER", reportItemLabel(row), row[FIELD.quantity] ?? "", clean(row[FIELD.units]), notesForExport(row[FIELD.notes]), "", ""],
+        cells: [clean(row[FIELD.category]) || "REVIEW / OTHER", reportItemLabel(row), row[FIELD.quantity] ?? "", clean(row[FIELD.units]), combinedItemNotes(row), "", ""],
       }));
     return {
       title: `Vendor Pricing Request - ${activeProject()?.name || projectLabel} - ${providerLabel}`,
@@ -5810,7 +5818,7 @@ function printVendorPricingRequest() {
     description: reportItemLabel(row),
     quantity: row[FIELD.quantity] ?? "",
     unit: clean(row[FIELD.units]),
-    notes: notesForExport(row[FIELD.notes]),
+    notes: combinedItemNotes(row),
   }));
   if (!included.length) return alert("Select material-log items before printing this report.");
   const categories = [];
@@ -5875,7 +5883,8 @@ function importTakeoffToMaterialLog() {
     row[FIELD.provider] = provider;
     row[FIELD.area] = clean(item.area);
     row[FIELD.drawing] = clean(item.drawing);
-    row[FIELD.notes] = serializeNotes([{ timestamp: formatNoteTimestamp(importedAt), initials: state.userInitials || actorLabel(), text: [clean(item.notes), `Imported from Bluebeam CSV ${state.takeoffDraft.fileName}; source row${item.sourceRows.length === 1 ? "" : "s"} ${item.sourceRows.join(", ") || "manual"}`].filter(Boolean).join(". ") }]);
+    row[FIELD.importNotes] = [clean(item.notes), `Imported from Bluebeam CSV ${state.takeoffDraft.fileName}; source row${item.sourceRows.length === 1 ? "" : "s"} ${item.sourceRows.join(", ") || "manual"}`].filter(Boolean).join(". ");
+    row[FIELD.notes] = null;
     row._updatedAt = importedAt.toISOString();
     row._updatedBy = actorLabel();
     return row;
