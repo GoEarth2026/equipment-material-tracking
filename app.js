@@ -60,6 +60,8 @@ const state = {
   deletedRowsByProject: {},
   logColumnFilters: {},
   logSort: { column: null, direction: "asc" },
+  logPage: 1,
+  logPageSize: 50,
   deletedRowKeys: new Set(),
   adminLists: {
     suppliers: [],
@@ -103,6 +105,7 @@ const state = {
 const VALID_VIEWS = new Set(["dashboard", "log", "procurement", "reports", "takeoff", "import", "development", "admin"]);
 const VALID_ADMIN_SECTIONS = new Set(["projects", "lists", "submittals", "access"]);
 const ADMIN_SECTION_PREF_KEY = "equipmentMaterialAdminSection";
+const LOG_PAGE_SIZE_PREF_KEY = "equipmentMaterialLogPageSize";
 const ACTION_COLUMN_WIDTH = 148;
 const DEFAULT_COLUMN_WIDTH = 150;
 const DEFAULT_WIDE_COLUMN_WIDTHS = {
@@ -218,6 +221,12 @@ const els = {
   tableShell: document.querySelector(".table-shell"),
   tableScrollTop: document.querySelector("#tableScrollTop"),
   tableScrollTopInner: document.querySelector("#tableScrollTopInner"),
+  logPagination: document.querySelector("#logPagination"),
+  logPageSummary: document.querySelector("#logPageSummary"),
+  logPageSize: document.querySelector("#logPageSize"),
+  logPreviousPage: document.querySelector("#logPreviousPage"),
+  logPageNumber: document.querySelector("#logPageNumber"),
+  logNextPage: document.querySelector("#logNextPage"),
   procurementBoard: document.querySelector("#procurementBoard"),
   reportType: document.querySelector("#reportTypeSelect"),
   reportGroupControl: document.querySelector("#reportGroupControl"),
@@ -1345,6 +1354,7 @@ function resetLogControlsForProject() {
   els.timing.value = "all";
   state.logColumnFilters = {};
   state.logSort = { column: null, direction: "asc" };
+  state.logPage = 1;
   saveLogControls();
 }
 
@@ -1778,6 +1788,7 @@ function clearLogPlacementFilters() {
   els.timing.value = "all";
   state.logColumnFilters = {};
   state.logSort = { column: null, direction: "asc" };
+  state.logPage = 1;
   saveLogControls();
 }
 
@@ -2875,6 +2886,7 @@ function matchesFilters(row) {
 
 function applyFilters() {
   state.filtered = state.rows.filter(matchesFilters);
+  state.logPage = 1;
   if (state.activeView === "dashboard") {
     renderDashboard();
   } else if (state.activeView === "procurement") {
@@ -3192,6 +3204,30 @@ function getLogRows() {
   }
 
   return rows;
+}
+
+function logPageDetails() {
+  const rows = getLogRows();
+  const totalPages = Math.max(1, Math.ceil(rows.length / state.logPageSize));
+  state.logPage = Math.min(Math.max(state.logPage, 1), totalPages);
+  const start = (state.logPage - 1) * state.logPageSize;
+  return { rows, totalPages, start, pageRows: rows.slice(start, start + state.logPageSize) };
+}
+
+function getPagedLogRows() {
+  return logPageDetails().pageRows;
+}
+
+function renderLogPagination() {
+  if (!els.logPagination) return;
+  const { rows, totalPages, start, pageRows } = logPageDetails();
+  const first = rows.length ? start + 1 : 0;
+  const last = start + pageRows.length;
+  els.logPageSummary.textContent = rows.length ? `Showing ${first}-${last} of ${rows.length} items` : "No matching items";
+  els.logPageNumber.textContent = `Page ${state.logPage} of ${totalPages}`;
+  els.logPageSize.value = String(state.logPageSize);
+  els.logPreviousPage.disabled = state.logPage <= 1;
+  els.logNextPage.disabled = state.logPage >= totalPages;
 }
 
 function saveLogControls() {
@@ -3542,6 +3578,7 @@ function renderLogHead() {
         state.logSort = { column, direction: "asc" };
       }
       saveLogControls();
+      state.logPage = 1;
       renderLog();
     });
   });
@@ -3550,7 +3587,9 @@ function renderLogHead() {
     const updateFilter = () => {
       setLogFilterText(input.dataset.filterColumn, input.value);
       saveLogControls();
+      state.logPage = 1;
       renderLogBody();
+      renderLogPagination();
     };
     input.addEventListener("input", updateFilter);
     input.addEventListener("change", updateFilter);
@@ -3572,8 +3611,10 @@ function renderLogHead() {
     button.addEventListener("change", () => {
       toggleLogFilterSelection(button.dataset.filterOption, button.dataset.filterValue);
       saveLogControls();
+      state.logPage = 1;
       renderLogHead();
       renderLogBody();
+      renderLogPagination();
       openColumnFilterMenu(listIdForColumn(button.dataset.filterOption));
     });
   });
@@ -3582,8 +3623,10 @@ function renderLogHead() {
     button.addEventListener("click", () => {
       clearLogFilterSelections(button.dataset.filterClear);
       saveLogControls();
+      state.logPage = 1;
       renderLogHead();
       renderLogBody();
+      renderLogPagination();
       openColumnFilterMenu(listIdForColumn(button.dataset.filterClear));
     });
   });
@@ -3608,7 +3651,7 @@ function bulkEditableHeaders() {
 }
 
 function selectedVisibleRowKeys() {
-  return getLogRows().map(rowKey);
+  return getPagedLogRows().map(rowKey);
 }
 
 function cleanBulkSelection() {
@@ -3791,7 +3834,7 @@ function focusLogField(rowKeyValue, header) {
 }
 
 function focusDirectionalLogField(rowKeyValue, header, rowOffset = 0, columnOffset = 0) {
-  const rows = getLogRows();
+  const rows = getPagedLogRows();
   const headers = tabbableLogHeaders();
   const rowIndex = rows.findIndex((row) => rowKey(row) === rowKeyValue);
   const columnIndex = headers.indexOf(header);
@@ -3802,7 +3845,7 @@ function focusDirectionalLogField(rowKeyValue, header, rowOffset = 0, columnOffs
 }
 
 function focusAdjacentLogField(rowKeyValue, header, direction = 1) {
-  const rows = getLogRows();
+  const rows = getPagedLogRows();
   const headers = tabbableLogHeaders();
   const positions = [];
   rows.forEach((row) => {
@@ -4413,7 +4456,7 @@ function renderSubmittalParentRow(group, headers) {
 
 function renderLogBody() {
   const headers = visibleLogHeaders();
-  const rows = getLogRows();
+  const rows = getPagedLogRows();
   const entries = groupedLogEntries(rows);
   const editingEnabled = canEditSharedData();
   const disabled = editingEnabled ? "" : "disabled";
@@ -4669,6 +4712,7 @@ function renderLog() {
   if (table) table.style.width = `${tableWidth()}px`;
   renderLogHead();
   renderLogBody();
+  renderLogPagination();
 }
 
 function activityDisplayValue(value) {
@@ -6910,6 +6954,8 @@ async function init() {
   } catch {
     state.logSort = { column: null, direction: "asc" };
   }
+  const savedPageSize = Number(localStorage.getItem(LOG_PAGE_SIZE_PREF_KEY));
+  if ([50, 100, 200].includes(savedPageSize)) state.logPageSize = savedPageSize;
 
   populateGlobalFilters();
   populateProjectSelect();
@@ -6921,6 +6967,20 @@ async function init() {
   });
   [els.status, els.area, els.provider, els.timing].forEach((control) => {
     control.addEventListener("change", applyFilters);
+  });
+
+  const changeLogPage = (page) => {
+    state.logPage = page;
+    renderLog();
+    if (els.tableShell) els.tableShell.scrollTop = 0;
+  };
+  els.logPreviousPage.addEventListener("click", () => changeLogPage(state.logPage - 1));
+  els.logNextPage.addEventListener("click", () => changeLogPage(state.logPage + 1));
+  els.logPageSize.addEventListener("change", () => {
+    state.logPageSize = Number(els.logPageSize.value) || 50;
+    state.logPage = 1;
+    localStorage.setItem(LOG_PAGE_SIZE_PREF_KEY, String(state.logPageSize));
+    renderLog();
   });
 
   els.reset.addEventListener("click", () => {

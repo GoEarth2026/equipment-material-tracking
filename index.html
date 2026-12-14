@@ -141,6 +141,15 @@
               <button class="ghost-button" id="bulkClearButton" type="button">Clear Selection</button>
             </div>
           </section>
+          <div class="log-pagination" id="logPagination">
+            <span id="logPageSummary">0 items</span>
+            <div class="log-page-actions">
+              <label>Rows per page<select id="logPageSize"><option value="50">50</option><option value="100">100</option><option value="200">200</option></select></label>
+              <button class="ghost-button" id="logPreviousPage" type="button" aria-label="Previous page">Previous</button>
+              <span id="logPageNumber">Page 1 of 1</span>
+              <button class="ghost-button" id="logNextPage" type="button" aria-label="Next page">Next</button>
+            </div>
+          </div>
           <div class="table-scroll-top" id="tableScrollTop" aria-label="Material log horizontal scroll">
             <div id="tableScrollTopInner"></div>
           </div>
@@ -587,6 +596,6 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=pricing-user-notes1"></script>
+    <script src="./app.js?v=log-pagination1"></script>
   </body>
 </html>

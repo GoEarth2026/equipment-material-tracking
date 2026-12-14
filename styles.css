@@ -402,6 +402,38 @@ textarea:disabled {
   gap: 8px;
 }
 
+.log-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f8faf9;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.log-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.log-page-actions label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.log-page-actions select {
+  min-height: 34px;
+  padding: 5px 28px 5px 8px;
+}
+
 .ghost-button.danger-action {
   border-color: #d9a19c;
   background: #fff4f2;
@@ -2096,6 +2128,15 @@ dd {
 
   .distribution-contact-row {
     grid-template-columns: 1fr;
+  }
+
+  .log-pagination {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .log-page-actions {
+    flex-wrap: wrap;
   }
 
   .submittal-form-grid .wide-field {
