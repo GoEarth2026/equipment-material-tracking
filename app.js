@@ -6157,21 +6157,28 @@ function printVendorPricingRequest() {
   const project = activeProject();
   const request = activePricingRequest();
   const vendor = selectedPricingVendor(request);
+  if (!request) return alert("Open a saved pricing request before printing an awarded-vendor report.");
+  if (!vendor) return alert("Select a quote vendor before printing this report.");
   const logoUrl = new URL("./neem-logo.jpg", location.href).href;
-  const included = pricingRequestItems(request).map(({ row }) => {
-    const quote = pricingQuote(request, vendor?.id, rowKey(row));
-    const unitPrice = quote.unitPrice ?? "";
-    return {
-    category: clean(row[FIELD.category]) || "REVIEW / OTHER",
-    description: reportItemLabel(row),
-    quantity: row[FIELD.quantity] ?? "",
-    unit: clean(row[FIELD.units]),
-    notes: notesForExport(row[FIELD.notes]),
-      unitPrice,
-      extended: unitPrice === "" ? "" : (numeric(row[FIELD.quantity]) || 0) * Number(unitPrice),
-    };
-  });
-  if (!included.length) return alert("Select material-log items before printing this report.");
+  const included = pricingRequestItems(request)
+    .filter(({ row }) => {
+      const key = rowKey(row);
+      const unitPrice = pricingQuote(request, vendor.id, key).unitPrice;
+      return request.awards?.[key] === vendor.id && unitPrice !== "" && unitPrice !== undefined && Number.isFinite(Number(unitPrice));
+    })
+    .map(({ row }) => {
+      const unitPrice = pricingQuote(request, vendor.id, rowKey(row)).unitPrice;
+      return {
+        category: clean(row[FIELD.category]) || "REVIEW / OTHER",
+        description: reportItemLabel(row),
+        quantity: row[FIELD.quantity] ?? "",
+        unit: clean(row[FIELD.units]),
+        notes: notesForExport(row[FIELD.notes]),
+        unitPrice,
+        extended: (numeric(row[FIELD.quantity]) || 0) * Number(unitPrice),
+      };
+    });
+  if (!included.length) return alert(`No priced items are awarded to ${vendor.name}. Enter pricing and award items to this vendor before printing.`);
   const categories = [];
   const grouped = new Map();
   included.forEach((row) => {
