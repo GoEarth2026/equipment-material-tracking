@@ -1711,6 +1711,50 @@ tr:hover td {
   gap: 10px;
 }
 
+.pricing-request-workspace {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.pricing-request-toolbar,
+.pricing-award-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.pricing-request-toolbar label,
+.pricing-award-toolbar label {
+  display: grid;
+  gap: 5px;
+  min-width: 220px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+#pricingSaveStatus {
+  align-self: center;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pricing-cell-input,
+.pricing-award-select {
+  width: 100%;
+  min-width: 130px;
+  border: 1px solid #c7d2cd;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  padding: 7px;
+}
+
 .report-summary article {
   background: #fff;
   border: 1px solid var(--line);

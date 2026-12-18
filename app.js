@@ -73,6 +73,8 @@ const state = {
   documentTemplates: [],
   deletedDocumentTemplateIds: [],
   submittals: [],
+  pricingRequests: [],
+  activePricingRequestId: "",
   submittalDraft: { rowKeys: [], attachments: [] },
   editingDistributionContactId: "",
   developmentNotes: [],
@@ -233,6 +235,7 @@ const els = {
   reportGroup: document.querySelector("#reportGroupSelect"),
   reportProject: document.querySelector("#reportProjectSelect"),
   reportProvider: document.querySelector("#reportProviderSelect"),
+  reportProviderControl: document.querySelector("#reportProviderControl"),
   reportPricingDateControl: document.querySelector("#reportPricingDateControl"),
   reportPricingDate: document.querySelector("#reportPricingDate"),
   providerReportSummary: document.querySelector("#providerReportSummary"),
@@ -240,6 +243,17 @@ const els = {
   providerReportBody: document.querySelector("#providerReportBody"),
   printProviderReport: document.querySelector("#printProviderReportButton"),
   exportProviderReport: document.querySelector("#exportProviderReportButton"),
+  pricingRequestWorkspace: document.querySelector("#pricingRequestWorkspace"),
+  pricingRequestSelect: document.querySelector("#pricingRequestSelect"),
+  savePricingRequest: document.querySelector("#savePricingRequestButton"),
+  pricingVendorSelect: document.querySelector("#pricingVendorSelect"),
+  pricingVendorInput: document.querySelector("#pricingVendorInput"),
+  pricingVendorOptions: document.querySelector("#pricingVendorOptions"),
+  addPricingVendor: document.querySelector("#addPricingVendorButton"),
+  pricingAwardAllVendor: document.querySelector("#pricingAwardAllVendor"),
+  pricingAwardAll: document.querySelector("#pricingAwardAllButton"),
+  applyPricingAwards: document.querySelector("#applyPricingAwardsButton"),
+  pricingSaveStatus: document.querySelector("#pricingSaveStatus"),
   takeoffProject: document.querySelector("#takeoffProjectSelect"),
   takeoffProvider: document.querySelector("#takeoffProviderSelect"),
   takeoffFile: document.querySelector("#takeoffFileInput"),
@@ -647,6 +661,8 @@ function mergeSharedState(currentState, existingState = {}) {
     deletedDocumentTemplateIds,
     submittals: mergeRecordsById(currentState.submittals, existingState.submittals)
       .sort((a, b) => clean(b.createdAt).localeCompare(clean(a.createdAt))),
+    pricingRequests: mergeRecordsById(currentState.pricingRequests, existingState.pricingRequests)
+      .sort((a, b) => clean(b.updatedAt || b.createdAt).localeCompare(clean(a.updatedAt || a.createdAt))),
     activityLog: [...new Map([
       ...(currentState.activityLog || []),
       ...(existingState.activityLog || []),
@@ -913,6 +929,7 @@ function collectSharedState() {
     documentTemplates: state.documentTemplates,
     deletedDocumentTemplateIds: state.deletedDocumentTemplateIds,
     submittals: state.submittals,
+    pricingRequests: state.pricingRequests,
     developmentNotes: state.developmentNotes,
     activityLog: state.activityLog,
     updatedAt: new Date().toISOString(),
@@ -932,6 +949,7 @@ function restorePendingSharedSave() {
     documentTemplates: state.documentTemplates,
     deletedDocumentTemplateIds: state.deletedDocumentTemplateIds,
     submittals: state.submittals,
+    pricingRequests: state.pricingRequests,
     developmentNotes: state.developmentNotes,
     activityLog: state.activityLog,
   };
@@ -945,6 +963,7 @@ function restorePendingSharedSave() {
   state.documentTemplates = merged.documentTemplates || state.documentTemplates;
   state.deletedDocumentTemplateIds = merged.deletedDocumentTemplateIds || state.deletedDocumentTemplateIds;
   state.submittals = merged.submittals || state.submittals;
+  state.pricingRequests = merged.pricingRequests || state.pricingRequests;
   state.developmentNotes = merged.developmentNotes || state.developmentNotes;
   state.activityLog = merged.activityLog || state.activityLog;
   state.savePending = true;
@@ -1069,6 +1088,7 @@ async function loadSharedState() {
       state.documentTemplates = Array.isArray(shared.documentTemplates) ? shared.documentTemplates : [];
       state.deletedDocumentTemplateIds = Array.isArray(shared.deletedDocumentTemplateIds) ? shared.deletedDocumentTemplateIds : [];
       state.submittals = Array.isArray(shared.submittals) ? shared.submittals : [];
+      state.pricingRequests = Array.isArray(shared.pricingRequests) ? shared.pricingRequests : [];
       state.developmentNotes = Array.isArray(shared.developmentNotes) ? shared.developmentNotes : [];
       state.activityLog = Array.isArray(shared.activityLog) ? shared.activityLog : [];
       state.cloudUpdatedAt = data.updated_at || null;
@@ -1122,6 +1142,7 @@ async function maybeMigrateLocalStorageToSupabase() {
     state.documentTemplates = localState.documentTemplates || [];
     state.deletedDocumentTemplateIds = localState.deletedDocumentTemplateIds || [];
     state.submittals = localState.submittals || [];
+    state.pricingRequests = localState.pricingRequests || [];
     state.developmentNotes = localState.developmentNotes || [];
     state.adminListsLoadedFromCloud = true;
     state.cloudReady = true;
@@ -1195,6 +1216,7 @@ async function saveSharedState() {
     state.documentTemplates = mergedState.documentTemplates || state.documentTemplates;
     state.deletedDocumentTemplateIds = mergedState.deletedDocumentTemplateIds || state.deletedDocumentTemplateIds;
     state.submittals = mergedState.submittals || state.submittals;
+    state.pricingRequests = mergedState.pricingRequests || state.pricingRequests;
     state.activityLog = mergedState.activityLog || state.activityLog;
     state.cloudUpdatedAt = savedRecord.updated_at;
     state.savePending = false;
@@ -5048,10 +5070,165 @@ function itemHasBeenSubmitted(project, row) {
 }
 
 function vendorPricingReportItems() {
-  const provider = clean(els.reportProvider.value || "all");
-  return selectedBulkRows()
-    .filter((row) => provider === "all" || (clean(row[FIELD.provider]) || "No provider") === provider)
-    .map((row) => ({ project: activeProject(), row }));
+  const request = activePricingRequest();
+  const rows = request
+    ? state.rows.filter((row) => request.rowKeys.includes(rowKey(row)))
+    : selectedBulkRows();
+  return rows.map((row) => ({ project: activeProject(), row }));
+}
+
+function activePricingRequest() {
+  return state.pricingRequests.find((request) => request.id === state.activePricingRequestId && request.projectId === state.activeProjectId) || null;
+}
+
+function pricingVendorId(name) {
+  return `vendor-${safeFileName(name)}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+}
+
+function selectedPricingVendor(request = activePricingRequest()) {
+  if (!request?.vendors?.length) return null;
+  return request.vendors.find((vendor) => vendor.id === els.pricingVendorSelect.value) || request.vendors[0];
+}
+
+function pricingQuote(request, vendorId, rowKeyValue) {
+  return request?.quotes?.[vendorId]?.[rowKeyValue] || {};
+}
+
+function pricingRequestItems(request = activePricingRequest()) {
+  if (!request) return vendorPricingReportItems();
+  const keys = new Set(request.rowKeys || []);
+  return state.rows.filter((row) => keys.has(rowKey(row))).map((row) => ({ project: activeProject(), row }));
+}
+
+function savePricingRequestSelection() {
+  if (!requireSharedEditing()) return;
+  const rows = selectedBulkRows();
+  if (!rows.length) return alert("Select material-log items before saving a pricing request.");
+  const defaultName = `${activeProject().name} Pricing Request ${new Date().toLocaleDateString()}`;
+  const name = clean(prompt("Pricing request name:", defaultName));
+  if (!name) return;
+  const now = new Date().toISOString();
+  const request = {
+    id: `pricing-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+    projectId: state.activeProjectId,
+    name,
+    completedDate: els.reportPricingDate.value || now.slice(0, 10),
+    rowKeys: rows.map(rowKey),
+    vendors: [],
+    quotes: {},
+    awards: {},
+    createdAt: now,
+    updatedAt: now,
+    createdBy: actorLabel(),
+  };
+  state.pricingRequests.unshift(request);
+  state.activePricingRequestId = request.id;
+  queueSharedSave();
+  renderProviderReport();
+  els.pricingSaveStatus.textContent = "Pricing request saved";
+}
+
+function addPricingVendor() {
+  if (!requireSharedEditing()) return;
+  const request = activePricingRequest();
+  if (!request) return alert("Save the current material selection as a pricing request before adding vendors.");
+  const name = canonicalSupplierName(els.pricingVendorInput.value) || clean(els.pricingVendorInput.value);
+  if (!name) return;
+  const existing = request.vendors.find((vendor) => normalizeKey(vendor.name) === normalizeKey(name));
+  if (existing) {
+    els.pricingVendorSelect.value = existing.id;
+    els.pricingVendorInput.value = "";
+    renderProviderReport();
+    return;
+  }
+  const vendor = { id: pricingVendorId(name), name };
+  request.vendors.push(vendor);
+  request.quotes[vendor.id] = {};
+  request.updatedAt = new Date().toISOString();
+  state.adminLists.suppliers = cleanSupplierList([...state.adminLists.suppliers, name]);
+  saveAdminLists();
+  els.pricingVendorInput.value = "";
+  renderProviderReport();
+  els.pricingVendorSelect.value = vendor.id;
+  renderVendorPricingReport();
+}
+
+function savePricingQuoteField(rowKeyValue, field, value) {
+  if (!requireSharedEditing()) return;
+  const request = activePricingRequest();
+  const vendor = selectedPricingVendor(request);
+  if (!request || !vendor) return;
+  request.quotes ||= {};
+  request.quotes[vendor.id] ||= {};
+  request.quotes[vendor.id][rowKeyValue] = {
+    ...(request.quotes[vendor.id][rowKeyValue] || {}),
+    [field]: field === "unitPrice" ? (takeoffNumber(value) ?? "") : clean(value),
+  };
+  request.updatedAt = new Date().toISOString();
+  queueSharedSave();
+  renderPricingSummary(request);
+}
+
+function awardPricingItem(rowKeyValue, vendorId) {
+  if (!requireSharedEditing()) return;
+  const request = activePricingRequest();
+  if (!request) return;
+  request.awards ||= {};
+  if (vendorId) request.awards[rowKeyValue] = vendorId;
+  else delete request.awards[rowKeyValue];
+  request.updatedAt = new Date().toISOString();
+  queueSharedSave();
+  renderPricingSummary(request);
+}
+
+function awardCompletePricingList() {
+  if (!requireSharedEditing()) return;
+  const request = activePricingRequest();
+  const vendorId = els.pricingAwardAllVendor.value;
+  if (!request || !vendorId) return alert("Select a vendor first.");
+  if (!confirm(`Award all ${request.rowKeys.length} items to ${request.vendors.find((vendor) => vendor.id === vendorId)?.name || "this vendor"}?`)) return;
+  request.awards = Object.fromEntries(request.rowKeys.map((key) => [key, vendorId]));
+  request.updatedAt = new Date().toISOString();
+  queueSharedSave();
+  renderProviderReport();
+}
+
+function applyPricingAwardsToLog() {
+  if (!requireSharedEditing()) return;
+  const request = activePricingRequest();
+  if (!request) return;
+  const awarded = Object.entries(request.awards || {}).filter(([, vendorId]) => vendorId);
+  if (!awarded.length) return alert("Award at least one item to a vendor first.");
+  if (!confirm(`Update ${awarded.length} material-log item${awarded.length === 1 ? "" : "s"} with the awarded vendor and quoted unit price?`)) return;
+  const now = new Date().toISOString();
+  let updated = 0;
+  awarded.forEach(([key, vendorId]) => {
+    const row = state.rows.find((item) => rowKey(item) === key);
+    const vendor = request.vendors.find((item) => item.id === vendorId);
+    if (!row || !vendor) return;
+    const quote = pricingQuote(request, vendorId, key);
+    const previousProvider = row[FIELD.provider];
+    const previousPrice = row[FIELD.unitPricePo];
+    row[FIELD.provider] = vendor.name;
+    if (quote.unitPrice !== "" && quote.unitPrice !== undefined) row[FIELD.unitPricePo] = quote.unitPrice;
+    row._updatedAt = now;
+    row._updatedBy = actorLabel();
+    row._fieldUpdatedAt = { ...(row._fieldUpdatedAt || {}), [FIELD.provider]: now, [FIELD.unitPricePo]: now };
+    recordActivity(row, FIELD.provider, previousProvider, vendor.name);
+    if (quote.unitPrice !== "" && quote.unitPrice !== undefined) recordActivity(row, FIELD.unitPricePo, previousPrice, quote.unitPrice);
+    updated += 1;
+  });
+  state.adminLists.suppliers = cleanSupplierList([...state.adminLists.suppliers, ...request.vendors.map((vendor) => vendor.name)]);
+  localStorage.setItem(ADMIN_PREF_KEY, JSON.stringify(state.adminLists));
+  saveCurrentProjectRows();
+  state.filtered = state.rows.filter(matchesFilters);
+  populateGlobalFilters();
+  request.appliedAt = now;
+  request.appliedBy = actorLabel();
+  request.updatedAt = now;
+  queueSharedSave();
+  renderProviderReport();
+  els.pricingSaveStatus.textContent = `${updated} item${updated === 1 ? "" : "s"} updated in the material log`;
 }
 
 function genericReportDefinition() {
@@ -5062,21 +5239,30 @@ function genericReportDefinition() {
   const suffix = `${projectLabel} - ${providerLabel}`;
 
   if (reportType === "vendor-pricing") {
-    const selectedItems = vendorPricingReportItems();
+    const request = activePricingRequest();
+    const vendor = selectedPricingVendor(request);
+    const selectedItems = pricingRequestItems(request);
     const rows = selectedItems
       .sort((a, b) => clean(a.row[FIELD.category]).localeCompare(clean(b.row[FIELD.category])) || reportItemLabel(a.row).localeCompare(reportItemLabel(b.row)))
-      .map(({ row }) => ({
-        category: clean(row[FIELD.category]) || "REVIEW / OTHER",
-        cells: [clean(row[FIELD.category]) || "REVIEW / OTHER", reportItemLabel(row), row[FIELD.quantity] ?? "", clean(row[FIELD.units]), notesForExport(row[FIELD.notes]), "", ""],
-      }));
+      .map(({ row }) => {
+        const quote = pricingQuote(request, vendor?.id, rowKey(row));
+        const quantity = numeric(row[FIELD.quantity]) || 0;
+        const unitPrice = quote.unitPrice ?? "";
+        return {
+          rowKey: rowKey(row),
+          category: clean(row[FIELD.category]) || "REVIEW / OTHER",
+          cells: [clean(row[FIELD.category]) || "REVIEW / OTHER", reportItemLabel(row), row[FIELD.quantity] ?? "", clean(row[FIELD.units]), notesForExport(row[FIELD.notes]), unitPrice, unitPrice === "" ? "" : quantity * Number(unitPrice)],
+        };
+      });
     return {
-      title: `Vendor Pricing Request - ${activeProject()?.name || projectLabel} - ${providerLabel}`,
+      title: `Vendor Pricing Request - ${activeProject()?.name || projectLabel}${vendor ? ` - ${vendor.name}` : ""}`,
       headers: ["Category", "Item", "Qty", "Units", "Notes", "Unit Cost", "Extended Cost"],
       rows,
       summaries: [
         ["Selected Items", rows.length],
         ["Categories", new Set(rows.map((line) => line.category)).size],
-        ["Provider", providerLabel],
+        ["Quote Vendor", vendor?.name || "Not selected"],
+        ["Quote Total", formattedMoney(rows.reduce((total, line) => total + (Number(line.cells[6]) || 0), 0))],
         ["Project", activeProject()?.name || projectLabel],
       ],
     };
@@ -5423,11 +5609,82 @@ function renderGenericReport() {
   bindSubmittalReportParents();
 }
 
+function renderPricingSummary(request = activePricingRequest()) {
+  const definition = genericReportDefinition();
+  const awardedCount = request ? Object.keys(request.awards || {}).length : 0;
+  els.providerReportSummary.innerHTML = [
+    ...definition.summaries,
+    ["Vendors", request?.vendors?.length || 0],
+    ["Awarded Items", awardedCount],
+  ].map(([label, value]) => `<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
+}
+
+function renderPricingRequestControls() {
+  const requests = state.pricingRequests.filter((request) => request.projectId === state.activeProjectId);
+  const request = activePricingRequest();
+  els.pricingRequestSelect.innerHTML = `<option value="">Current Log Selection</option>${requests.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === request?.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}`;
+  const vendors = request?.vendors || [];
+  const currentVendorId = vendors.some((vendor) => vendor.id === els.pricingVendorSelect.value) ? els.pricingVendorSelect.value : vendors[0]?.id || "";
+  const vendorOptions = vendors.map((vendor) => `<option value="${escapeHtml(vendor.id)}">${escapeHtml(vendor.name)}</option>`).join("");
+  els.pricingVendorSelect.innerHTML = vendorOptions || `<option value="">Add a vendor</option>`;
+  els.pricingVendorSelect.value = currentVendorId;
+  els.pricingAwardAllVendor.innerHTML = `<option value="">Select vendor</option>${vendorOptions}`;
+  els.pricingVendorOptions.innerHTML = state.adminLists.suppliers.map((vendor) => `<option value="${escapeHtml(vendor)}"></option>`).join("");
+  els.reportPricingDate.value = request?.completedDate || els.reportPricingDate.value || new Date().toISOString().slice(0, 10);
+  els.addPricingVendor.disabled = !request || !canEditSharedData();
+  els.pricingVendorInput.disabled = !request || !canEditSharedData();
+  els.pricingAwardAll.disabled = !request || !vendors.length || !canEditSharedData();
+  els.applyPricingAwards.disabled = !request || !Object.keys(request.awards || {}).length || !canEditSharedData();
+  els.savePricingRequest.disabled = !selectedBulkRows().length || !canEditSharedData();
+  els.pricingSaveStatus.textContent = request
+    ? `${request.rowKeys.length} items | ${vendors.length} vendor${vendors.length === 1 ? "" : "s"}${request.appliedAt ? ` | Applied ${new Date(request.appliedAt).toLocaleString()}` : ""}`
+    : "Select rows in the Material Log, then save the current selection.";
+}
+
+function renderVendorPricingReport() {
+  const request = activePricingRequest();
+  const vendor = selectedPricingVendor(request);
+  const items = pricingRequestItems(request).sort((a, b) => clean(a.row[FIELD.category]).localeCompare(clean(b.row[FIELD.category])) || reportItemLabel(a.row).localeCompare(reportItemLabel(b.row)));
+  renderPricingSummary(request);
+  els.providerReportHead.innerHTML = `<tr>${["Category", "Item", "Qty", "Units", "Notes", "Unit Cost", "Extended Cost", "Award To"].map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr>`;
+  els.providerReportBody.innerHTML = items.map(({ row }) => {
+    const key = rowKey(row);
+    const quote = pricingQuote(request, vendor?.id, key);
+    const unitPrice = quote.unitPrice ?? "";
+    const extended = unitPrice === "" ? "" : (numeric(row[FIELD.quantity]) || 0) * Number(unitPrice);
+    const awardOptions = (request?.vendors || []).map((item) => `<option value="${escapeHtml(item.id)}" ${request?.awards?.[key] === item.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("");
+    return `<tr data-pricing-row="${escapeHtml(key)}">
+      <td>${escapeHtml(clean(row[FIELD.category]) || "REVIEW / OTHER")}</td>
+      <td>${escapeHtml(reportItemLabel(row))}</td>
+      <td>${escapeHtml(row[FIELD.quantity] ?? "")}</td>
+      <td>${escapeHtml(row[FIELD.units])}</td>
+      <td>${escapeHtml(notesForExport(row[FIELD.notes]))}</td>
+      <td>${vendor ? `<input class="pricing-cell-input" type="number" min="0" step="any" data-pricing-unit-price value="${escapeHtml(unitPrice)}" ${canEditSharedData() ? "" : "disabled"} />` : "Add a vendor"}</td>
+      <td data-pricing-extended>${extended === "" ? "" : escapeHtml(formattedMoney(extended))}</td>
+      <td>${request ? `<select class="pricing-award-select" data-pricing-award ${canEditSharedData() ? "" : "disabled"}><option value="">Not awarded</option>${awardOptions}</select>` : "Save request first"}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="8" class="empty">Select material-log items to build a pricing request.</td></tr>`;
+  els.providerReportBody.querySelectorAll("[data-pricing-unit-price]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const key = input.closest("[data-pricing-row]").dataset.pricingRow;
+      savePricingQuoteField(key, "unitPrice", input.value);
+      const row = state.rows.find((item) => rowKey(item) === key);
+      const extended = (numeric(row?.[FIELD.quantity]) || 0) * (takeoffNumber(input.value) || 0);
+      input.closest("tr").querySelector("[data-pricing-extended]").textContent = input.value === "" ? "" : formattedMoney(extended);
+    });
+  });
+  els.providerReportBody.querySelectorAll("[data-pricing-award]").forEach((select) => {
+    select.addEventListener("change", () => awardPricingItem(select.closest("[data-pricing-row]").dataset.pricingRow, select.value));
+  });
+}
+
 function renderProviderReport() {
   if (!els.reportProject || !els.reportProvider || !els.reportType) return;
   const isVendorPricing = els.reportType.value === "vendor-pricing";
   els.reportGroupControl.hidden = els.reportType.value !== "material-summary";
   els.reportPricingDateControl.hidden = !isVendorPricing;
+  els.reportProviderControl.hidden = isVendorPricing;
+  els.pricingRequestWorkspace.hidden = !isVendorPricing;
   if (!els.reportPricingDate.value) els.reportPricingDate.value = new Date().toISOString().slice(0, 10);
   populateReportFilters();
   els.reportProject.disabled = isVendorPricing;
@@ -5437,6 +5694,9 @@ function renderProviderReport() {
   }
   if (els.reportType.value === "po-invoice") {
     renderPoInvoiceReport();
+  } else if (isVendorPricing) {
+    renderPricingRequestControls();
+    renderVendorPricingReport();
   } else {
     renderGenericReport();
   }
@@ -5852,14 +6112,22 @@ function takeoffDisplayDate(value) {
 
 function printVendorPricingRequest() {
   const project = activeProject();
+  const request = activePricingRequest();
+  const vendor = selectedPricingVendor(request);
   const logoUrl = new URL("./neem-logo.jpg", location.href).href;
-  const included = vendorPricingReportItems().map(({ row }) => ({
+  const included = pricingRequestItems(request).map(({ row }) => {
+    const quote = pricingQuote(request, vendor?.id, rowKey(row));
+    const unitPrice = quote.unitPrice ?? "";
+    return {
     category: clean(row[FIELD.category]) || "REVIEW / OTHER",
     description: reportItemLabel(row),
     quantity: row[FIELD.quantity] ?? "",
     unit: clean(row[FIELD.units]),
     notes: notesForExport(row[FIELD.notes]),
-  }));
+      unitPrice,
+      extended: unitPrice === "" ? "" : (numeric(row[FIELD.quantity]) || 0) * Number(unitPrice),
+    };
+  });
   if (!included.length) return alert("Select material-log items before printing this report.");
   const categories = [];
   const grouped = new Map();
@@ -5874,12 +6142,12 @@ function printVendorPricingRequest() {
   const tables = categories.map((category) => `<table class="materials">
     <colgroup><col class="item"><col class="qty"><col class="units"><col class="notes"><col class="price"><col class="extended"></colgroup>
     <thead><tr><th colspan="6" class="category">${escapeHtml(category)}</th></tr><tr><th>ITEM</th><th>QTY</th><th>UNITS</th><th>NOTES</th><th>UNIT COST</th><th>EXTENDED COST</th></tr></thead>
-    <tbody>${grouped.get(category).map((row) => `<tr><td>${escapeHtml(row.description)}</td><td class="number">${escapeHtml(row.quantity)}</td><td>${escapeHtml(row.unit)}</td><td>${escapeHtml(row.notes)}</td><td></td><td></td></tr>`).join("")}</tbody>
+    <tbody>${grouped.get(category).map((row) => `<tr><td>${escapeHtml(row.description)}</td><td class="number">${escapeHtml(row.quantity)}</td><td>${escapeHtml(row.unit)}</td><td>${escapeHtml(row.notes)}</td><td class="number">${row.unitPrice === "" ? "" : escapeHtml(formattedMoney(row.unitPrice))}</td><td class="number">${row.extended === "" ? "" : escapeHtml(formattedMoney(row.extended))}</td></tr>`).join("")}</tbody>
   </table>`).join("");
   const printWindow = window.open("", "_blank");
   if (!printWindow) return alert("Allow pop-ups to print the vendor pricing request.");
   printWindow.document.open();
-  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(project?.name || "Project")} - Vendor Pricing Request</title><style>
+  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(project?.name || "Project")} - Vendor Pricing Request${vendor ? ` - ${escapeHtml(vendor.name)}` : ""}</title><style>
     @page { size: letter portrait; margin: 0.45in; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt Arial, sans-serif; } }
     * { box-sizing: border-box; }
     body { margin: 0; color: #111; font: 9pt Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -5897,7 +6165,7 @@ function printVendorPricingRequest() {
     thead { display: table-header-group; }
     tr { break-inside: avoid; }
   </style></head><body>
-    <header><div><p>${escapeHtml(project?.name || "Project")}</p><p>NORTHEAST EARTH MECHANICS, LLC</p></div><img src="${escapeHtml(logoUrl)}" alt="Northeast Earth Mechanics, LLC"><div class="header-right"><p>TAKEOFF COMPLETED: ${escapeHtml(takeoffDisplayDate(els.reportPricingDate.value))}</p></div></header>
+    <header><div><p>${escapeHtml(project?.name || "Project")}</p><p>NORTHEAST EARTH MECHANICS, LLC</p></div><img src="${escapeHtml(logoUrl)}" alt="Northeast Earth Mechanics, LLC"><div class="header-right">${vendor ? `<p>VENDOR: ${escapeHtml(vendor.name)}</p>` : ""}<p>TAKEOFF COMPLETED: ${escapeHtml(takeoffDisplayDate(request?.completedDate || els.reportPricingDate.value))}</p></div></header>
     ${tables}
     <script>window.addEventListener("load",()=>{window.focus();window.print();});<\/script>
   </body></html>`);
@@ -7046,6 +7314,27 @@ async function init() {
   els.reportProvider.addEventListener("change", renderProviderReport);
   els.printProviderReport.addEventListener("click", printProviderReport);
   els.exportProviderReport.addEventListener("click", exportProviderReport);
+  els.pricingRequestSelect.addEventListener("change", () => {
+    state.activePricingRequestId = els.pricingRequestSelect.value;
+    renderProviderReport();
+  });
+  els.savePricingRequest.addEventListener("click", savePricingRequestSelection);
+  els.addPricingVendor.addEventListener("click", addPricingVendor);
+  els.pricingVendorInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    addPricingVendor();
+  });
+  els.pricingVendorSelect.addEventListener("change", renderVendorPricingReport);
+  els.pricingAwardAll.addEventListener("click", awardCompletePricingList);
+  els.applyPricingAwards.addEventListener("click", applyPricingAwardsToLog);
+  els.reportPricingDate.addEventListener("change", () => {
+    const request = activePricingRequest();
+    if (!request) return;
+    request.completedDate = els.reportPricingDate.value;
+    request.updatedAt = new Date().toISOString();
+    queueSharedSave();
+  });
 
   els.takeoffFile.addEventListener("change", () => loadTakeoffFile(els.takeoffFile.files?.[0]));
   els.takeoffDropZone.addEventListener("click", () => els.takeoffFile.click());
