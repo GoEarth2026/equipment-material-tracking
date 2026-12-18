@@ -5132,6 +5132,7 @@ function addPricingVendor() {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
   if (!request) return alert("Save the current material selection as a pricing request before adding vendors.");
+  const currentVendorId = selectedPricingVendor(request)?.id || "";
   const name = canonicalSupplierName(els.pricingVendorInput.value) || clean(els.pricingVendorInput.value);
   if (!name) return;
   const existing = request.vendors.find((vendor) => normalizeKey(vendor.name) === normalizeKey(name));
@@ -5149,11 +5150,11 @@ function addPricingVendor() {
   saveAdminLists();
   els.pricingVendorInput.value = "";
   renderProviderReport();
-  els.pricingVendorSelect.value = vendor.id;
+  els.pricingVendorSelect.value = currentVendorId || vendor.id;
   renderVendorPricingReport();
 }
 
-function savePricingQuoteField(rowKeyValue, field, value) {
+function savePricingQuoteField(rowKeyValue, field, value, updateSummary = true) {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
   const vendor = selectedPricingVendor(request);
@@ -5166,7 +5167,7 @@ function savePricingQuoteField(rowKeyValue, field, value) {
   };
   request.updatedAt = new Date().toISOString();
   queueSharedSave();
-  renderPricingSummary(request);
+  if (updateSummary) renderPricingSummary(request);
 }
 
 function awardPricingItem(rowKeyValue, vendorId) {
@@ -5665,13 +5666,15 @@ function renderVendorPricingReport() {
     </tr>`;
   }).join("") || `<tr><td colspan="8" class="empty">Select material-log items to build a pricing request.</td></tr>`;
   els.providerReportBody.querySelectorAll("[data-pricing-unit-price]").forEach((input) => {
-    input.addEventListener("change", () => {
+    const savePrice = (updateSummary) => {
       const key = input.closest("[data-pricing-row]").dataset.pricingRow;
-      savePricingQuoteField(key, "unitPrice", input.value);
+      savePricingQuoteField(key, "unitPrice", input.value, updateSummary);
       const row = state.rows.find((item) => rowKey(item) === key);
       const extended = (numeric(row?.[FIELD.quantity]) || 0) * (takeoffNumber(input.value) || 0);
       input.closest("tr").querySelector("[data-pricing-extended]").textContent = input.value === "" ? "" : formattedMoney(extended);
-    });
+    };
+    input.addEventListener("input", () => savePrice(false));
+    input.addEventListener("change", () => savePrice(true));
   });
   els.providerReportBody.querySelectorAll("[data-pricing-award]").forEach((select) => {
     select.addEventListener("change", () => awardPricingItem(select.closest("[data-pricing-row]").dataset.pricingRow, select.value));
