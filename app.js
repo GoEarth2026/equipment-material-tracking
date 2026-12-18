@@ -6179,6 +6179,7 @@ function printVendorPricingRequest() {
       };
     });
   if (!included.length) return alert(`No priced items are awarded to ${vendor.name}. Enter pricing and award items to this vendor before printing.`);
+  const reportTotal = included.reduce((total, row) => total + row.extended, 0);
   const categories = [];
   const grouped = new Map();
   included.forEach((row) => {
@@ -6212,11 +6213,16 @@ function printVendorPricingRequest() {
     .materials th { font-size: 8pt; font-weight: 400; }
     .materials .category { background: #e8e8e8; font-size: 10pt; font-weight: 700; }
     .number { text-align: right; white-space: nowrap; }
+    .report-total { width: 38%; min-width: 260px; margin: 6px 0 0 auto; border-collapse: collapse; break-inside: avoid; }
+    .report-total th, .report-total td { border: 2px solid #111; padding: 7px 9px; font-size: 11pt; font-weight: 700; }
+    .report-total th { text-align: left; background: #e8e8e8; }
+    .report-total td { text-align: right; white-space: nowrap; }
     thead { display: table-header-group; }
     tr { break-inside: avoid; }
   </style></head><body>
     <header><div><p>${escapeHtml(project?.name || "Project")}</p><p>NORTHEAST EARTH MECHANICS, LLC</p></div><img src="${escapeHtml(logoUrl)}" alt="Northeast Earth Mechanics, LLC"><div class="header-right">${vendor ? `<p>VENDOR: ${escapeHtml(vendor.name)}</p>` : ""}<p>TAKEOFF COMPLETED: ${escapeHtml(takeoffDisplayDate(request?.completedDate || els.reportPricingDate.value))}</p></div></header>
     ${tables}
+    <table class="report-total"><tr><th>TOTAL</th><td>${escapeHtml(formattedMoney(reportTotal))}</td></tr></table>
     <script>window.addEventListener("load",()=>{window.focus();window.print();});<\/script>
   </body></html>`);
   printWindow.document.close();
