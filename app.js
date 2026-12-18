@@ -246,6 +246,7 @@ const els = {
   pricingRequestWorkspace: document.querySelector("#pricingRequestWorkspace"),
   pricingRequestSelect: document.querySelector("#pricingRequestSelect"),
   savePricingRequest: document.querySelector("#savePricingRequestButton"),
+  addPricingItems: document.querySelector("#addPricingItemsButton"),
   pricingVendorSelect: document.querySelector("#pricingVendorSelect"),
   pricingVendorInput: document.querySelector("#pricingVendorInput"),
   pricingVendorOptions: document.querySelector("#pricingVendorOptions"),
@@ -5154,6 +5155,40 @@ function addPricingVendor() {
   renderVendorPricingReport();
 }
 
+function addSelectedItemsToPricingRequest() {
+  if (!requireSharedEditing()) return;
+  const request = activePricingRequest();
+  if (!request) return alert("Open a saved pricing request first.");
+  const selectedKeys = selectedBulkRows().map(rowKey);
+  if (!selectedKeys.length) return alert("Select additional items in the Material Log first.");
+  const existingKeys = new Set(request.rowKeys || []);
+  const newKeys = selectedKeys.filter((key) => !existingKeys.has(key));
+  if (!newKeys.length) return alert("All selected material-log items are already in this pricing request.");
+  request.rowKeys = [...request.rowKeys, ...newKeys];
+  request.updatedAt = new Date().toISOString();
+  queueSharedSave();
+  renderProviderReport();
+  els.pricingSaveStatus.textContent = `${newKeys.length} item${newKeys.length === 1 ? "" : "s"} added to the pricing request`;
+}
+
+function removeItemFromPricingRequest(rowKeyValue) {
+  if (!requireSharedEditing()) return;
+  const request = activePricingRequest();
+  const row = state.rows.find((item) => rowKey(item) === rowKeyValue);
+  if (!request || !request.rowKeys.includes(rowKeyValue)) return;
+  const label = reportItemLabel(row || {});
+  if (!confirm(`Remove ${label} from this pricing request? The material-log item will not be deleted.`)) return;
+  request.rowKeys = request.rowKeys.filter((key) => key !== rowKeyValue);
+  if (request.awards) delete request.awards[rowKeyValue];
+  Object.values(request.quotes || {}).forEach((vendorQuotes) => {
+    if (vendorQuotes) delete vendorQuotes[rowKeyValue];
+  });
+  request.updatedAt = new Date().toISOString();
+  queueSharedSave();
+  renderProviderReport();
+  els.pricingSaveStatus.textContent = `${label} removed from the pricing request`;
+}
+
 function savePricingQuoteField(rowKeyValue, field, value, updateSummary = true) {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
@@ -5633,6 +5668,7 @@ function renderPricingRequestControls() {
   els.pricingVendorOptions.innerHTML = state.adminLists.suppliers.map((vendor) => `<option value="${escapeHtml(vendor)}"></option>`).join("");
   els.reportPricingDate.value = request?.completedDate || els.reportPricingDate.value || new Date().toISOString().slice(0, 10);
   els.addPricingVendor.disabled = !request || !canEditSharedData();
+  els.addPricingItems.disabled = !request || !selectedBulkRows().some((row) => !(request.rowKeys || []).includes(rowKey(row))) || !canEditSharedData();
   els.pricingVendorInput.disabled = !request || !canEditSharedData();
   els.pricingAwardAll.disabled = !request || !vendors.length || !canEditSharedData();
   els.applyPricingAwards.disabled = !request || !Object.keys(request.awards || {}).length || !canEditSharedData();
@@ -5647,7 +5683,7 @@ function renderVendorPricingReport() {
   const vendor = selectedPricingVendor(request);
   const items = pricingRequestItems(request).sort((a, b) => clean(a.row[FIELD.category]).localeCompare(clean(b.row[FIELD.category])) || reportItemLabel(a.row).localeCompare(reportItemLabel(b.row)));
   renderPricingSummary(request);
-  els.providerReportHead.innerHTML = `<tr>${["Category", "Item", "Qty", "Units", "Notes", "Unit Cost", "Extended Cost", "Award To"].map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr>`;
+  els.providerReportHead.innerHTML = `<tr>${["Category", "Item", "Qty", "Units", "Notes", "Unit Cost", "Extended Cost", "Award To", "Remove"].map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr>`;
   els.providerReportBody.innerHTML = items.map(({ row }) => {
     const key = rowKey(row);
     const quote = pricingQuote(request, vendor?.id, key);
@@ -5663,8 +5699,9 @@ function renderVendorPricingReport() {
       <td>${vendor ? `<input class="pricing-cell-input" type="number" min="0" step="any" data-pricing-unit-price value="${escapeHtml(unitPrice)}" ${canEditSharedData() ? "" : "disabled"} />` : "Add a vendor"}</td>
       <td data-pricing-extended>${extended === "" ? "" : escapeHtml(formattedMoney(extended))}</td>
       <td>${request ? `<select class="pricing-award-select" data-pricing-award ${canEditSharedData() ? "" : "disabled"}><option value="">Not awarded</option>${awardOptions}</select>` : "Save request first"}</td>
+      <td>${request ? `<button class="icon-row-button danger" type="button" data-remove-pricing-item="${escapeHtml(key)}" aria-label="Remove ${escapeHtml(reportItemLabel(row))} from pricing request" title="Remove from pricing request" ${canEditSharedData() ? "" : "disabled"}>×</button>` : ""}</td>
     </tr>`;
-  }).join("") || `<tr><td colspan="8" class="empty">Select material-log items to build a pricing request.</td></tr>`;
+  }).join("") || `<tr><td colspan="9" class="empty">Select material-log items to build a pricing request.</td></tr>`;
   els.providerReportBody.querySelectorAll("[data-pricing-unit-price]").forEach((input) => {
     const savePrice = (updateSummary) => {
       const key = input.closest("[data-pricing-row]").dataset.pricingRow;
@@ -5678,6 +5715,9 @@ function renderVendorPricingReport() {
   });
   els.providerReportBody.querySelectorAll("[data-pricing-award]").forEach((select) => {
     select.addEventListener("change", () => awardPricingItem(select.closest("[data-pricing-row]").dataset.pricingRow, select.value));
+  });
+  els.providerReportBody.querySelectorAll("[data-remove-pricing-item]").forEach((button) => {
+    button.addEventListener("click", () => removeItemFromPricingRequest(button.dataset.removePricingItem));
   });
 }
 
@@ -7322,6 +7362,7 @@ async function init() {
     renderProviderReport();
   });
   els.savePricingRequest.addEventListener("click", savePricingRequestSelection);
+  els.addPricingItems.addEventListener("click", addSelectedItemsToPricingRequest);
   els.addPricingVendor.addEventListener("click", addPricingVendor);
   els.pricingVendorInput.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;
