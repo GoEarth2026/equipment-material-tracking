@@ -5163,6 +5163,21 @@ function purchaseOrderCurrentLines(purchaseOrder) {
   return [...lines.values()];
 }
 
+function purchaseOrderReportLines(purchaseOrder) {
+  return purchaseOrderCurrentLines(purchaseOrder)
+    .filter((line) => line.quantity !== 0 || line.committedAmount !== 0)
+    .map((line) => ({
+      rowKey: line.rowKey,
+      category: line.category,
+      description: line.description,
+      quantity: line.quantity,
+      unit: line.units,
+      notes: line.notes,
+      unitPrice: line.quantity ? line.committedAmount / line.quantity : line.unitPrice,
+      extended: line.committedAmount,
+    }));
+}
+
 function finalizedPricingEditWarning() {
   alert("This pricing request was finalized when its first PO was issued. Use a Change Order to add or deduct material.");
 }
@@ -6032,9 +6047,38 @@ function renderPricingRequestControls() {
   renderPricingPurchaseOrderHistory(request);
 }
 
+function renderIssuedPurchaseOrderList(purchaseOrder) {
+  const lines = purchaseOrderReportLines(purchaseOrder)
+    .sort((a, b) => clean(a.category).localeCompare(clean(b.category)) || clean(a.description).localeCompare(clean(b.description)));
+  const originalTotal = purchaseOrderOriginalTotal(purchaseOrder);
+  const changeTotal = purchaseOrderChangeTotal(purchaseOrder);
+  els.providerReportSummary.innerHTML = [
+    ["PO Items", lines.length],
+    ["Vendor", purchaseOrder.vendorName],
+    ["Original PO", formattedMoney(originalTotal)],
+    ["Change Orders", formattedMoney(changeTotal)],
+    ["Current Commitment", formattedMoney(originalTotal + changeTotal)],
+  ].map(([label, value]) => `<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join("");
+  els.providerReportHead.innerHTML = `<tr>${["Category", "Item", "Qty", "Units", "Notes", "Unit Cost", "Extended Cost"].map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr>`;
+  els.providerReportBody.innerHTML = lines.map((line) => `<tr>
+    <td>${escapeHtml(line.category)}</td>
+    <td>${escapeHtml(line.description)}</td>
+    <td>${escapeHtml(line.quantity)}</td>
+    <td>${escapeHtml(line.unit)}</td>
+    <td>${escapeHtml(line.notes)}</td>
+    <td class="number-cell">${escapeHtml(formattedMoney(line.unitPrice))}</td>
+    <td class="number-cell">${escapeHtml(formattedMoney(line.extended))}</td>
+  </tr>`).join("") || `<tr><td colspan="7" class="empty">No materials remain on this PO.</td></tr>`;
+}
+
 function renderVendorPricingReport() {
   const request = activePricingRequest();
   const vendor = selectedPricingVendor(request);
+  const purchaseOrder = selectedVendorPurchaseOrder(request, vendor);
+  if (purchaseOrder) {
+    renderIssuedPurchaseOrderList(purchaseOrder);
+    return;
+  }
   const finalized = pricingRequestIsFinalized(request);
   const items = pricingRequestItems(request).sort((a, b) => clean(a.row[FIELD.category]).localeCompare(clean(b.row[FIELD.category])) || reportItemLabel(a.row).localeCompare(reportItemLabel(b.row)));
   renderPricingSummary(request);
@@ -6521,15 +6565,7 @@ function printVendorPricingRequest() {
     : "";
   const logoUrl = new URL("./neem-logo.jpg", location.href).href;
   const included = purchaseOrder
-    ? purchaseOrderCurrentLines(purchaseOrder).filter((line) => line.quantity !== 0 || line.committedAmount !== 0).map((line) => ({
-      category: line.category,
-      description: line.description,
-      quantity: line.quantity,
-      unit: line.units,
-      notes: line.notes,
-      unitPrice: line.quantity ? line.committedAmount / line.quantity : line.unitPrice,
-      extended: line.committedAmount,
-    }))
+    ? purchaseOrderReportLines(purchaseOrder)
     : pricingRequestItems(request)
       .filter(({ row }) => {
         const key = rowKey(row);
