@@ -1801,6 +1801,24 @@ tr:hover td {
   padding: 7px;
 }
 
+.pricing-vendor-heading {
+  text-align: center !important;
+  white-space: nowrap;
+}
+
+.pricing-comparison-heading {
+  background: #e8efec;
+}
+
+.pricing-lowest {
+  background: #dff2df !important;
+}
+
+.pricing-lowest .pricing-cell-input {
+  border-color: #6b9d72;
+  background: #f4fbf4;
+}
+
 .report-summary article {
   background: #fff;
   border: 1px solid var(--line);

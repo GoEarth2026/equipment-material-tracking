@@ -5284,11 +5284,11 @@ function removeItemFromPricingRequest(rowKeyValue) {
   els.pricingSaveStatus.textContent = `${label} removed from the pricing request`;
 }
 
-function savePricingQuoteField(rowKeyValue, field, value, updateSummary = true) {
+function savePricingQuoteField(rowKeyValue, field, value, updateSummary = true, vendorId = "") {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
   if (pricingRequestIsFinalized(request)) return finalizedPricingEditWarning();
-  const vendor = selectedPricingVendor(request);
+  const vendor = request?.vendors?.find((item) => item.id === vendorId) || selectedPricingVendor(request);
   if (!request || !vendor) return;
   request.quotes ||= {};
   request.quotes[vendor.id] ||= {};
@@ -6055,6 +6055,41 @@ function renderIssuedPurchaseOrderList(purchaseOrder) {
   </tr>`).join("") || `<tr><td colspan="7" class="empty">No materials remain on this PO.</td></tr>`;
 }
 
+function updatePricingComparisonRow(tableRow, request) {
+  const quantity = Number(tableRow.dataset.pricingQuantity) || 0;
+  const bids = [...tableRow.querySelectorAll("[data-pricing-unit-price]")].map((input) => ({
+    vendorId: input.dataset.pricingVendorId,
+    vendor: request.vendors.find((item) => item.id === input.dataset.pricingVendorId),
+    input,
+    unitCell: tableRow.querySelector(`[data-pricing-unit-cell="${CSS.escape(input.dataset.pricingVendorId)}"]`),
+    extendedCell: tableRow.querySelector(`[data-pricing-extended-cell="${CSS.escape(input.dataset.pricingVendorId)}"]`),
+    unitPrice: input.value === "" ? null : Number(input.value),
+  })).filter((bid) => bid.unitPrice !== null && Number.isFinite(bid.unitPrice));
+  tableRow.querySelectorAll(".pricing-lowest").forEach((cell) => cell.classList.remove("pricing-lowest"));
+  [...tableRow.querySelectorAll("[data-pricing-extended-cell]")].forEach((cell) => {
+    const input = tableRow.querySelector(`[data-pricing-unit-price][data-pricing-vendor-id="${CSS.escape(cell.dataset.pricingExtendedCell)}"]`);
+    cell.textContent = input?.value === "" ? "" : formattedMoney(quantity * (Number(input?.value) || 0));
+  });
+  if (!bids.length) {
+    tableRow.querySelector("[data-lowest-unit]")?.replaceChildren();
+    tableRow.querySelector("[data-lowest-extended]")?.replaceChildren();
+    tableRow.querySelector("[data-lowest-vendor]")?.replaceChildren();
+    return;
+  }
+  const lowestUnit = Math.min(...bids.map((bid) => bid.unitPrice));
+  const lowestExtended = Math.min(...bids.map((bid) => bid.unitPrice * quantity));
+  const lowestUnitBids = bids.filter((bid) => Math.abs(bid.unitPrice - lowestUnit) < 0.000001);
+  const lowestExtendedBids = bids.filter((bid) => Math.abs((bid.unitPrice * quantity) - lowestExtended) < 0.000001);
+  lowestUnitBids.forEach((bid) => bid.unitCell?.classList.add("pricing-lowest"));
+  lowestExtendedBids.forEach((bid) => bid.extendedCell?.classList.add("pricing-lowest"));
+  const lowestUnitCell = tableRow.querySelector("[data-lowest-unit]");
+  const lowestExtendedCell = tableRow.querySelector("[data-lowest-extended]");
+  const lowestVendorCell = tableRow.querySelector("[data-lowest-vendor]");
+  if (lowestUnitCell) lowestUnitCell.textContent = formattedMoney(lowestUnit);
+  if (lowestExtendedCell) lowestExtendedCell.textContent = formattedMoney(lowestExtended);
+  if (lowestVendorCell) lowestVendorCell.textContent = lowestUnitBids.map((bid) => bid.vendor?.name || "Unknown vendor").join(" / ");
+}
+
 function renderVendorPricingReport() {
   const request = activePricingRequest();
   const vendor = selectedPricingVendor(request);
@@ -6064,34 +6099,43 @@ function renderVendorPricingReport() {
     return;
   }
   const finalized = pricingRequestIsFinalized(request);
+  const vendors = request?.vendors || [];
+  const showComparison = vendors.length > 1;
   const items = pricingRequestItems(request).sort((a, b) => clean(a.row[FIELD.category]).localeCompare(clean(b.row[FIELD.category])) || reportItemLabel(a.row).localeCompare(reportItemLabel(b.row)));
   renderPricingSummary(request);
-  els.pricingReportHead.innerHTML = `<tr>${["Category", "Item", "Qty", "Units", "Notes", "Unit Cost", "Extended Cost", "Award To", "Remove"].map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr>`;
+  const comparisonHeaders = showComparison
+    ? `<th class="pricing-comparison-heading" rowspan="2">Lowest Unit Cost</th><th class="pricing-comparison-heading" rowspan="2">Lowest Extended Cost</th><th class="pricing-comparison-heading" rowspan="2">Lowest Unit Cost Vendor</th>`
+    : "";
+  const vendorHeaders = vendors.map((item) => `<th class="pricing-vendor-heading" colspan="2">${escapeHtml(item.name)}</th>`).join("");
+  const vendorSubheaders = vendors.map(() => "<th>Unit Cost</th><th>Extended Cost</th>").join("");
+  els.pricingReportHead.innerHTML = `<tr><th rowspan="2">Category</th><th rowspan="2">Item</th><th rowspan="2">Qty</th><th rowspan="2">Units</th><th rowspan="2">Notes</th>${comparisonHeaders}${vendorHeaders}<th rowspan="2">Award To</th><th rowspan="2">Remove</th></tr><tr>${vendorSubheaders}</tr>`;
+  const columnCount = 7 + (showComparison ? 3 : 0) + (vendors.length * 2);
   els.pricingReportBody.innerHTML = items.map(({ row }) => {
     const key = rowKey(row);
-    const quote = pricingQuote(request, vendor?.id, key);
-    const unitPrice = quote.unitPrice ?? "";
-    const extended = unitPrice === "" ? "" : (numeric(row[FIELD.quantity]) || 0) * Number(unitPrice);
-    const awardOptions = (request?.vendors || []).map((item) => `<option value="${escapeHtml(item.id)}" ${request?.awards?.[key] === item.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("");
-    return `<tr data-pricing-row="${escapeHtml(key)}">
+    const quantity = numeric(row[FIELD.quantity]) || 0;
+    const comparisonCells = showComparison ? `<td class="number-cell" data-lowest-unit></td><td class="number-cell" data-lowest-extended></td><td data-lowest-vendor></td>` : "";
+    const bidCells = vendors.map((item) => {
+      const unitPrice = pricingQuote(request, item.id, key).unitPrice ?? "";
+      return `<td data-pricing-unit-cell="${escapeHtml(item.id)}"><input class="pricing-cell-input" type="number" min="0" step="any" data-pricing-unit-price data-pricing-vendor-id="${escapeHtml(item.id)}" value="${escapeHtml(unitPrice)}" aria-label="${escapeHtml(item.name)} unit cost for ${escapeHtml(reportItemLabel(row))}" ${canEditSharedData() && !finalized ? "" : "disabled"} /></td><td class="number-cell" data-pricing-extended-cell="${escapeHtml(item.id)}"></td>`;
+    }).join("");
+    const awardOptions = vendors.map((item) => `<option value="${escapeHtml(item.id)}" ${request?.awards?.[key] === item.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("");
+    return `<tr data-pricing-row="${escapeHtml(key)}" data-pricing-quantity="${escapeHtml(quantity)}">
       <td>${escapeHtml(clean(row[FIELD.category]) || "REVIEW / OTHER")}</td>
       <td>${escapeHtml(reportItemLabel(row))}</td>
       <td>${escapeHtml(row[FIELD.quantity] ?? "")}</td>
       <td>${escapeHtml(row[FIELD.units])}</td>
       <td>${escapeHtml(notesForExport(row[FIELD.notes]))}</td>
-      <td>${vendor ? `<input class="pricing-cell-input" type="number" min="0" step="any" data-pricing-unit-price value="${escapeHtml(unitPrice)}" ${canEditSharedData() && !finalized ? "" : "disabled"} />` : "Add a vendor"}</td>
-      <td data-pricing-extended>${extended === "" ? "" : escapeHtml(formattedMoney(extended))}</td>
+      ${comparisonCells}${bidCells}
       <td>${request ? `<select class="pricing-award-select" data-pricing-award ${canEditSharedData() && !finalized ? "" : "disabled"}><option value="">Not awarded</option>${awardOptions}</select>` : "Save request first"}</td>
       <td>${request ? `<button class="icon-row-button danger" type="button" data-remove-pricing-item="${escapeHtml(key)}" aria-label="Remove ${escapeHtml(reportItemLabel(row))} from pricing request" title="Remove from pricing request" ${canEditSharedData() && !finalized ? "" : "disabled"}>×</button>` : ""}</td>
     </tr>`;
-  }).join("") || `<tr><td colspan="9" class="empty">Select material-log items to build a pricing request.</td></tr>`;
+  }).join("") || `<tr><td colspan="${columnCount}" class="empty">Select material-log items to build a pricing request.</td></tr>`;
+  els.pricingReportBody.querySelectorAll("[data-pricing-row]").forEach((tableRow) => updatePricingComparisonRow(tableRow, request || { vendors: [] }));
   els.pricingReportBody.querySelectorAll("[data-pricing-unit-price]").forEach((input) => {
     const savePrice = (updateSummary) => {
-      const key = input.closest("[data-pricing-row]").dataset.pricingRow;
-      savePricingQuoteField(key, "unitPrice", input.value, updateSummary);
-      const row = state.rows.find((item) => rowKey(item) === key);
-      const extended = (numeric(row?.[FIELD.quantity]) || 0) * (takeoffNumber(input.value) || 0);
-      input.closest("tr").querySelector("[data-pricing-extended]").textContent = input.value === "" ? "" : formattedMoney(extended);
+      const tableRow = input.closest("[data-pricing-row]");
+      savePricingQuoteField(tableRow.dataset.pricingRow, "unitPrice", input.value, updateSummary, input.dataset.pricingVendorId);
+      updatePricingComparisonRow(tableRow, request);
     };
     input.addEventListener("input", () => savePrice(false));
     input.addEventListener("change", () => savePrice(true));
