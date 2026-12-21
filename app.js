@@ -15,6 +15,7 @@ const FIELD = {
   spec: "SPECIFICATION SECTION",
   provider: "PROVIDED BY:",
   buyoutGroup: "BUYOUT GROUPS",
+  poNumber: "PO #",
   area: "AREA / BUILDING",
   room: "ROOM",
   system: "SYSTEM",
@@ -171,6 +172,7 @@ const BULK_EDIT_EXCLUDED_FIELDS = new Set([
   FIELD.remaining,
   FIELD.notes,
   FIELD.submittalFiles,
+  FIELD.poNumber,
 ]);
 
 const els = {
@@ -1460,6 +1462,7 @@ function loadProject(projectId) {
   state.deletedRowKeys = new Set(state.deletedRowsByProject[state.activeProjectId] || []);
   state.rows = loadRowsForProject(nextProject);
   state.rows = state.rows.filter((row) => !state.deletedRowKeys.has(rowKey(row)));
+  syncMaterialPoNumbers();
   state.filtered = state.rows.filter(matchesFilters);
   loadAdminLists();
   resetLogControlsForProject();
@@ -2962,6 +2965,7 @@ function matchesFilters(row) {
     row[FIELD.spec],
     row[FIELD.provider],
     row[FIELD.buyoutGroup],
+    row[FIELD.poNumber],
     row[FIELD.area],
     row[FIELD.room],
     displayValue(row, FIELD.system),
@@ -3202,13 +3206,18 @@ function dateConflict(row, header) {
 }
 
 function logHeaders() {
-  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.buyoutGroup, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
+  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.buyoutGroup, FIELD.poNumber, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
 }
 
 function orderedLogHeaders() {
   const defaults = logHeaders();
   const ordered = state.columnOrder.filter((header) => defaults.includes(header));
-  return [...ordered, ...defaults.filter((header) => !ordered.includes(header))];
+  const missing = defaults.filter((header) => !ordered.includes(header));
+  if (missing.includes(FIELD.poNumber)) {
+    const buyoutIndex = ordered.indexOf(FIELD.buyoutGroup);
+    ordered.splice(buyoutIndex === -1 ? ordered.length : buyoutIndex + 1, 0, FIELD.poNumber);
+  }
+  return [...ordered, ...missing.filter((header) => header !== FIELD.poNumber)];
 }
 
 function columnOptions(header) {
@@ -3766,7 +3775,7 @@ function renderLogHead() {
 }
 
 function tabbableLogHeaders() {
-  return visibleLogHeaders().filter((header) => ![FIELD.qtyDelivered, FIELD.deliveries, FIELD.notes].includes(header));
+  return visibleLogHeaders().filter((header) => ![FIELD.qtyDelivered, FIELD.deliveries, FIELD.notes, FIELD.poNumber].includes(header));
 }
 
 function bulkEditableHeaders() {
@@ -4694,7 +4703,7 @@ function renderLogBody() {
             </td>
           `;
         }
-        if (header === FIELD.qtyDelivered) {
+        if ([FIELD.qtyDelivered, FIELD.poNumber].includes(header)) {
           return `<td class="calculated-cell" data-cell-column="${escapeHtml(header)}" style="${columnStyle(header)}">${escapeHtml(display)}</td>`;
         }
         if (header === FIELD.deliveries) {
@@ -4806,7 +4815,7 @@ function bindRemoveButtons() {
 }
 
 function allTableHeaders() {
-  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.buyoutGroup, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
+  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.buyoutGroup, FIELD.poNumber, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
 }
 
 function saveColumnPrefs() {
@@ -5250,6 +5259,36 @@ function pricingPurchaseOrders(request = activePricingRequest()) {
   return Array.isArray(request?.purchaseOrders) ? request.purchaseOrders : [];
 }
 
+function appendMaterialPoNumber(row, poNumber) {
+  const numbers = uniqueSorted([
+    ...clean(row[FIELD.poNumber]).split(" | ").map(clean).filter(Boolean),
+    clean(poNumber),
+  ]);
+  row[FIELD.poNumber] = numbers.join(" | ") || null;
+}
+
+function syncMaterialPoNumbers() {
+  const numbersByRow = new Map();
+  buyoutGroupsForProject().forEach((group) => {
+    pricingPurchaseOrders(group).forEach((purchaseOrder) => {
+      const rowKeys = [
+        ...(purchaseOrder.baselineItems || []).map((line) => line.rowKey),
+        ...(purchaseOrder.changeOrders || []).flatMap((changeOrder) => (changeOrder.lines || []).map((line) => line.rowKey)),
+      ];
+      rowKeys.filter(Boolean).forEach((key) => {
+        const numbers = numbersByRow.get(key) || new Set();
+        numbers.add(clean(purchaseOrder.poNumber));
+        numbersByRow.set(key, numbers);
+      });
+    });
+  });
+  state.rows.forEach((row) => {
+    const numbers = [...(numbersByRow.get(rowKey(row)) || [])].filter(Boolean).sort((a, b) => a.localeCompare(b));
+    row[FIELD.poNumber] = numbers.join(" | ") || null;
+  });
+  state.rowsByProject[state.activeProjectId] = state.rows;
+}
+
 function selectedVendorPurchaseOrder(request = activePricingRequest(), vendor = selectedPricingVendor(request)) {
   if (!request || !vendor) return null;
   return pricingPurchaseOrders(request).find((purchaseOrder) => purchaseOrder.vendorId === vendor.id) || null;
@@ -5642,13 +5681,16 @@ function issueSelectedVendorPurchaseOrder() {
     if (!materialRow) return;
     const previousProvider = materialRow[FIELD.provider];
     const previousPrice = materialRow[FIELD.unitPricePo];
+    const previousPoNumber = materialRow[FIELD.poNumber];
     materialRow[FIELD.provider] = vendor.name;
     materialRow[FIELD.unitPricePo] = line.unitPrice;
+    appendMaterialPoNumber(materialRow, poNumber);
     materialRow._updatedAt = now;
     materialRow._updatedBy = actorLabel();
-    materialRow._fieldUpdatedAt = { ...(materialRow._fieldUpdatedAt || {}), [FIELD.provider]: now, [FIELD.unitPricePo]: now };
+    materialRow._fieldUpdatedAt = { ...(materialRow._fieldUpdatedAt || {}), [FIELD.provider]: now, [FIELD.unitPricePo]: now, [FIELD.poNumber]: now };
     recordActivity(materialRow, FIELD.provider, previousProvider, vendor.name);
     recordActivity(materialRow, FIELD.unitPricePo, previousPrice, line.unitPrice);
+    recordActivity(materialRow, FIELD.poNumber, previousPoNumber, materialRow[FIELD.poNumber], "PO issued");
   });
   state.adminLists.suppliers = cleanSupplierList([...state.adminLists.suppliers, vendor.name]);
   saveCurrentProjectRows();
@@ -5767,13 +5809,16 @@ function savePricingChangeOrder(event) {
     if (!materialRow) return;
     const previousProvider = materialRow[FIELD.provider];
     const previousPrice = materialRow[FIELD.unitPricePo];
+    const previousPoNumber = materialRow[FIELD.poNumber];
     materialRow[FIELD.provider] = purchaseOrder.vendorName;
     materialRow[FIELD.unitPricePo] = line.unitPrice;
+    appendMaterialPoNumber(materialRow, purchaseOrder.poNumber);
     materialRow._updatedAt = now;
     materialRow._updatedBy = actorLabel();
-    materialRow._fieldUpdatedAt = { ...(materialRow._fieldUpdatedAt || {}), [FIELD.provider]: now, [FIELD.unitPricePo]: now };
+    materialRow._fieldUpdatedAt = { ...(materialRow._fieldUpdatedAt || {}), [FIELD.provider]: now, [FIELD.unitPricePo]: now, [FIELD.poNumber]: now };
     recordActivity(materialRow, FIELD.provider, previousProvider, purchaseOrder.vendorName);
     recordActivity(materialRow, FIELD.unitPricePo, previousPrice, line.unitPrice);
+    recordActivity(materialRow, FIELD.poNumber, previousPoNumber, materialRow[FIELD.poNumber], "Change Order added to PO");
   });
   saveCurrentProjectRows();
   els.pricingChangeOrderDialog.close();
@@ -7999,6 +8044,7 @@ async function init() {
     applySavedRowOrder();
     saveCurrentProjectRows();
   }
+  syncMaterialPoNumbers();
   loadAdminLists();
   loadDevelopmentNotes();
   state.userInitials = clean(localStorage.getItem(INITIALS_PREF_KEY)).toUpperCase();
