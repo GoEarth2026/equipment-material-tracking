@@ -6515,6 +6515,10 @@ function printVendorPricingRequest() {
   if (!request) return alert("Open a saved pricing request before printing an awarded-vendor report.");
   if (!vendor) return alert("Select a quote vendor before printing this report.");
   const purchaseOrder = selectedVendorPurchaseOrder(request, vendor);
+  const reportName = purchaseOrder ? "PO Detail" : "Vendor Pricing Request";
+  const poIssuedDate = purchaseOrder?.issuedAt
+    ? new Date(purchaseOrder.issuedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+    : "";
   const logoUrl = new URL("./neem-logo.jpg", location.href).href;
   const included = purchaseOrder
     ? purchaseOrderCurrentLines(purchaseOrder).filter((line) => line.quantity !== 0 || line.committedAmount !== 0).map((line) => ({
@@ -6562,9 +6566,9 @@ function printVendorPricingRequest() {
     <tbody>${grouped.get(category).map((row) => `<tr><td>${escapeHtml(row.description)}</td><td class="number">${escapeHtml(row.quantity)}</td><td>${escapeHtml(row.unit)}</td><td>${escapeHtml(row.notes)}</td><td class="number">${row.unitPrice === "" ? "" : escapeHtml(formattedMoney(row.unitPrice))}</td><td class="number">${row.extended === "" ? "" : escapeHtml(formattedMoney(row.extended))}</td></tr>`).join("")}</tbody>
   </table>`).join("");
   const printWindow = window.open("", "_blank");
-  if (!printWindow) return alert("Allow pop-ups to print the vendor pricing request.");
+  if (!printWindow) return alert(`Allow pop-ups to print the ${reportName}.`);
   printWindow.document.open();
-  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(project?.name || "Project")} - Vendor Pricing Request${vendor ? ` - ${escapeHtml(vendor.name)}` : ""}</title><style>
+  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(project?.name || "Project")} - ${escapeHtml(reportName)}${vendor ? ` - ${escapeHtml(vendor.name)}` : ""}</title><style>
     @page { size: letter portrait; margin: 0.45in; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt Arial, sans-serif; } }
     * { box-sizing: border-box; }
     body { margin: 0; color: #111; font: 9pt Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -6586,7 +6590,7 @@ function printVendorPricingRequest() {
     thead { display: table-header-group; }
     tr { break-inside: avoid; }
   </style></head><body>
-    <header><div><p>${escapeHtml(project?.name || "Project")}</p><p>NORTHEAST EARTH MECHANICS, LLC</p>${purchaseOrder ? `<p>PO: ${escapeHtml(purchaseOrder.poNumber)}</p>` : ""}</div><img src="${escapeHtml(logoUrl)}" alt="Northeast Earth Mechanics, LLC"><div class="header-right">${vendor ? `<p>VENDOR: ${escapeHtml(vendor.name)}</p>` : ""}<p>TAKEOFF COMPLETED: ${escapeHtml(takeoffDisplayDate(request?.completedDate || els.reportPricingDate.value))}</p>${purchaseOrder ? `<p>ORIGINAL PO: ${escapeHtml(formattedMoney(purchaseOrderOriginalTotal(purchaseOrder)))}</p><p>CHANGE ORDERS: ${escapeHtml(formattedMoney(purchaseOrderChangeTotal(purchaseOrder)))}</p>` : ""}</div></header>
+    <header><div><p>${escapeHtml(project?.name || "Project")}</p><p>NORTHEAST EARTH MECHANICS, LLC</p></div><img src="${escapeHtml(logoUrl)}" alt="Northeast Earth Mechanics, LLC"><div class="header-right">${vendor ? `<p>VENDOR: ${escapeHtml(vendor.name)}</p>` : ""}${purchaseOrder ? `<p>PO NUMBER: ${escapeHtml(purchaseOrder.poNumber)}</p><p>PO ISSUED: ${escapeHtml(poIssuedDate)}</p><p>ORIGINAL PO: ${escapeHtml(formattedMoney(purchaseOrderOriginalTotal(purchaseOrder)))}</p><p>CHANGE ORDERS: ${escapeHtml(formattedMoney(purchaseOrderChangeTotal(purchaseOrder)))}</p>` : `<p>TAKEOFF COMPLETED: ${escapeHtml(takeoffDisplayDate(request?.completedDate || els.reportPricingDate.value))}</p>`}</div></header>
     ${tables}
     <table class="report-total"><tr><th>${purchaseOrder ? "CURRENT COMMITMENT" : "TOTAL"}</th><td>${escapeHtml(formattedMoney(reportTotal))}</td></tr></table>
     <script>window.addEventListener("load",()=>{window.focus();window.print();});<\/script>
