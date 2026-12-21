@@ -37,6 +37,7 @@
           <button class="nav-tab is-active" data-view="dashboard" type="button">Dashboard</button>
           <button class="nav-tab" data-view="log" type="button">Material Log</button>
           <button class="nav-tab" data-view="procurement" type="button">Procurement</button>
+          <button class="nav-tab" data-view="purchasing" type="button">Purchasing</button>
           <button class="nav-tab" data-view="reports" type="button">Reports</button>
           <button class="nav-tab" data-view="takeoff" type="button">Takeoff Import</button>
           <button class="nav-tab" data-view="import" type="button">Import Log</button>
@@ -167,6 +168,45 @@
           <div class="procurement-board" id="procurementBoard"></div>
         </section>
 
+        <section class="view" id="purchasingView">
+          <div class="report-layout purchasing-layout">
+            <section class="panel pricing-request-workspace" id="pricingRequestWorkspace">
+              <div class="pricing-request-toolbar">
+                <label>Saved Pricing Request<select id="pricingRequestSelect"><option value="">Current Log Selection</option></select></label>
+                <button class="ghost-button" id="savePricingRequestButton" type="button">Save Current Selection</button>
+                <button class="ghost-button" id="addPricingItemsButton" type="button">Add Selected Log Items</button>
+                <label>Quote Vendor<select id="pricingVendorSelect"></select></label>
+                <label>Add Vendor<input id="pricingVendorInput" type="text" list="pricingVendorOptions" placeholder="Vendor name" /></label>
+                <button class="ghost-button" id="addPricingVendorButton" type="button">Add Vendor</button>
+                <datalist id="pricingVendorOptions"></datalist>
+                <label>Takeoff Completed<input id="reportPricingDate" type="date" /></label>
+                <button class="ghost-button" id="printPricingRequestButton" type="button">Print Blank Pricing Request</button>
+              </div>
+              <div class="pricing-award-toolbar">
+                <label>Award Entire List To<select id="pricingAwardAllVendor"></select></label>
+                <button class="ghost-button" id="pricingAwardAllButton" type="button">Award Complete List</button>
+                <button class="ghost-button primary-action" id="applyPricingAwardsButton" type="button">Apply Awarded Pricing to Material Log</button>
+                <span id="pricingSaveStatus"></span>
+              </div>
+              <div class="pricing-po-toolbar">
+                <label>PO Number<input id="pricingPoNumber" type="text" placeholder="PO number" /></label>
+                <button class="ghost-button primary-action" id="issuePricingPoButton" type="button">PO Issued</button>
+                <button class="ghost-button" id="createPricingChangeOrderButton" type="button">Create Change Order</button>
+                <button class="ghost-button" id="printPricingPoDetailButton" type="button">Print PO Detail</button>
+                <span id="pricingPoStatus"></span>
+              </div>
+              <div class="pricing-po-history" id="pricingPoHistory"></div>
+            </section>
+            <section class="report-summary" id="pricingReportSummary"></section>
+            <section class="table-shell report-table-shell">
+              <table class="report-table">
+                <thead id="pricingReportHead"></thead>
+                <tbody id="pricingReportBody"></tbody>
+              </table>
+            </section>
+          </div>
+        </section>
+
         <section class="view" id="reportsView">
           <div class="report-layout">
             <section class="panel report-controls">
@@ -181,7 +221,6 @@
                   <option value="submittal-log">Submittal Log</option>
                   <option value="submittal-status">Submittal Status</option>
                   <option value="unsubmitted-items">Unsubmitted Items</option>
-                  <option value="vendor-pricing">Vendor Pricing Request</option>
                   <option value="material-summary">Material Quantity Summary</option>
                 </select>
               </label>
@@ -203,37 +242,8 @@
                 Provider
                 <select id="reportProviderSelect"></select>
               </label>
-              <label id="reportPricingDateControl" hidden>
-                Takeoff Completed
-                <input id="reportPricingDate" type="date" />
-              </label>
               <button class="ghost-button" id="printProviderReportButton" type="button">Print Report</button>
               <button class="ghost-button" id="exportProviderReportButton" type="button">Export Report</button>
-            </section>
-            <section class="panel pricing-request-workspace" id="pricingRequestWorkspace" hidden>
-              <div class="pricing-request-toolbar">
-                <label>Saved Pricing Request<select id="pricingRequestSelect"><option value="">Current Log Selection</option></select></label>
-                <button class="ghost-button" id="savePricingRequestButton" type="button">Save Current Selection</button>
-                <button class="ghost-button" id="addPricingItemsButton" type="button">Add Selected Log Items</button>
-                <label>Quote Vendor<select id="pricingVendorSelect"></select></label>
-                <label>Add Vendor<input id="pricingVendorInput" type="text" list="pricingVendorOptions" placeholder="Vendor name" /></label>
-                <button class="ghost-button" id="addPricingVendorButton" type="button">Add Vendor</button>
-                <datalist id="pricingVendorOptions"></datalist>
-              </div>
-              <div class="pricing-award-toolbar">
-                <label>Award Entire List To<select id="pricingAwardAllVendor"></select></label>
-                <button class="ghost-button" id="pricingAwardAllButton" type="button">Award Complete List</button>
-                <button class="ghost-button primary-action" id="applyPricingAwardsButton" type="button">Apply Awarded Pricing to Material Log</button>
-                <span id="pricingSaveStatus"></span>
-              </div>
-              <div class="pricing-po-toolbar">
-                <label>PO Number<input id="pricingPoNumber" type="text" placeholder="PO number" /></label>
-                <button class="ghost-button primary-action" id="issuePricingPoButton" type="button">PO Issued</button>
-                <button class="ghost-button" id="createPricingChangeOrderButton" type="button">Create Change Order</button>
-                <button class="ghost-button" id="printPricingPoDetailButton" type="button">Print PO Detail</button>
-                <span id="pricingPoStatus"></span>
-              </div>
-              <div class="pricing-po-history" id="pricingPoHistory"></div>
             </section>
             <section class="report-summary" id="providerReportSummary"></section>
             <section class="table-shell report-table-shell">
@@ -647,6 +657,6 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=separate-pricing-po-reports1"></script>
+    <script src="./app.js?v=purchasing-section1"></script>
   </body>
 </html>
