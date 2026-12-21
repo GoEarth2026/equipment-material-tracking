@@ -89,6 +89,7 @@ select {
 }
 
 .delivery-dialog-grid input,
+.delivery-dialog-grid select,
 .delivery-dialog-grid textarea {
   width: 100%;
   margin-top: 6px;
@@ -1188,6 +1189,37 @@ td.date-conflict {
   gap: 8px;
   font-size: 12px;
   font-weight: 800;
+}
+
+.delivery-status-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.delivery-status-flag {
+  width: fit-content;
+  border: 1px solid #b9d3c2;
+  border-radius: 4px;
+  background: #edf7f0;
+  color: #24603e;
+  padding: 2px 5px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.delivery-status-flag.is-warning {
+  border-color: #efc18f;
+  background: #fff4e8;
+  color: #9a470f;
+}
+
+.delivery-status-flag.is-alert {
+  border-color: #e2aaa5;
+  background: #fff0ef;
+  color: #99251c;
 }
 
 .delivery-actions {

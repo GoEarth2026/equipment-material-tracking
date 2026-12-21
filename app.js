@@ -405,6 +405,8 @@ const els = {
   deliveryUnits: document.querySelector("#deliveryUnitsInput"),
   deliveryUnitPricePo: document.querySelector("#deliveryUnitPricePoInput"),
   deliveryUnitPriceInvoice: document.querySelector("#deliveryUnitPriceInvoiceInput"),
+  deliveryOriginalPo: document.querySelector("#deliveryOriginalPoInput"),
+  deliveryOwnerPco: document.querySelector("#deliveryOwnerPcoInput"),
   deliveryNotes: document.querySelector("#deliveryNotesInput"),
   bulkNoteDialog: document.querySelector("#bulkNoteDialog"),
   bulkNoteForm: document.querySelector("#bulkNoteForm"),
@@ -895,6 +897,8 @@ function updateSharedEditingControls() {
     els.deliveryUnits,
     els.deliveryUnitPricePo,
     els.deliveryUnitPriceInvoice,
+    els.deliveryOriginalPo,
+    els.deliveryOwnerPco,
     els.deliveryNotes,
     els.bulkNoteInitials,
     els.bulkNoteText,
@@ -1970,6 +1974,8 @@ function deliveriesForExport(row) {
       clean(delivery.units) ? `Units: ${delivery.units}` : "",
       clean(delivery.unitPricePo) ? `Unit Price - PO: ${formattedDeliveryMoney(delivery.unitPricePo)}` : "",
       clean(delivery.unitPriceInvoice) ? `Unit Price - Invoice: ${formattedDeliveryMoney(delivery.unitPriceInvoice)}` : "",
+      clean(delivery.originalPoStatus) ? `Part of Original PO: ${delivery.originalPoStatus === "yes" ? "Yes" : "No"}` : "",
+      clean(delivery.ownerPcoRequired) ? `Owner PCO Required: ${delivery.ownerPcoRequired === "yes" ? "Yes" : "No"}` : "",
       clean(delivery.notes) ? `Notes: ${delivery.notes}` : "",
     ].filter(Boolean);
     return parts.join(" | ");
@@ -4295,6 +4301,8 @@ function deliveryDetailsFromForm(existing = {}) {
     units: clean(els.deliveryUnits.value),
     unitPricePo: normalizedNumberOrText(els.deliveryUnitPricePo.value),
     unitPriceInvoice: normalizedNumberOrText(els.deliveryUnitPriceInvoice.value),
+    originalPoStatus: clean(els.deliveryOriginalPo.value),
+    ownerPcoRequired: clean(els.deliveryOwnerPco.value),
     notes: clean(els.deliveryNotes.value),
     updatedAt: new Date().toISOString(),
   };
@@ -4325,6 +4333,8 @@ function openDeliveryDialog(row, index = null) {
   els.deliveryUnits.value = clean(existing.units);
   els.deliveryUnitPricePo.value = clean(existing.unitPricePo) || clean(row[FIELD.unitPricePo]);
   els.deliveryUnitPriceInvoice.value = clean(existing.unitPriceInvoice);
+  els.deliveryOriginalPo.value = clean(existing.originalPoStatus);
+  els.deliveryOwnerPco.value = clean(existing.ownerPcoRequired);
   els.deliveryNotes.value = clean(existing.notes);
   els.deliveryDialog.showModal();
   els.deliveryDate.focus();
@@ -4553,6 +4563,10 @@ function renderDeliveriesCell(row, header = FIELD.deliveries) {
                 clean(delivery.unitPricePo) ? `PO ${formattedDeliveryMoney(delivery.unitPricePo)}` : "",
                 clean(delivery.unitPriceInvoice) ? `Invoice ${formattedDeliveryMoney(delivery.unitPriceInvoice)}` : "",
               ].filter(Boolean).join(" · "))}</div>
+              ${(clean(delivery.originalPoStatus) || clean(delivery.ownerPcoRequired)) ? `<div class="delivery-status-flags">
+                ${clean(delivery.originalPoStatus) ? `<span class="delivery-status-flag ${delivery.originalPoStatus === "no" ? "is-warning" : ""}">${delivery.originalPoStatus === "yes" ? "Original PO" : "Not Original PO"}</span>` : ""}
+                ${clean(delivery.ownerPcoRequired) ? `<span class="delivery-status-flag ${delivery.ownerPcoRequired === "yes" ? "is-alert" : ""}">${delivery.ownerPcoRequired === "yes" ? "Owner PCO Required" : "No Owner PCO"}</span>` : ""}
+              </div>` : ""}
               ${clean(delivery.notes) ? `<div class="note-text">${escapeHtml(delivery.notes)}</div>` : ""}
             </div>
           `).join("") || `<div class="meta">No deliveries yet.</div>`}
