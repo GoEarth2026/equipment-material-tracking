@@ -4655,8 +4655,9 @@ function submittalParentDetailId(group) {
 function renderSubmittalParentRow(group, headers) {
   const expanded = state.expandedSubmittalParents.has(group.parentId);
   const detailId = submittalParentDetailId(group);
+  const colorClass = materialLogGroupColorClass(group.rows);
   return `
-    <tr class="submittal-log-parent-row" data-submittal-group="${escapeHtml(group.parentId)}">
+    <tr class="submittal-log-parent-row ${colorClass}" data-submittal-group="${escapeHtml(group.parentId)}">
       <td class="action-cell submittal-parent-actions" style="width: ${ACTION_COLUMN_WIDTH}px; min-width: ${ACTION_COLUMN_WIDTH}px; max-width: ${ACTION_COLUMN_WIDTH}px;">
         <button class="icon-row-button submittal-expand-button" type="button" data-toggle-submittal-group="${escapeHtml(group.parentId)}" aria-expanded="${expanded}" aria-label="${expanded ? "Collapse" : "Expand"} submittal ${escapeHtml(group.number)}" title="${expanded ? "Collapse" : "Expand"}">${expanded ? "-" : "+"}</button>
         ${detailId ? `<button class="icon-row-button view-row-button" type="button" data-view-submittal-parent="${escapeHtml(detailId)}" aria-label="View submittal details" title="View submittal details">i</button>` : ""}
@@ -4704,6 +4705,12 @@ function materialLogColorClass(row) {
     return required - expected <= 14 ? "status-color-yellow" : "status-color-green";
   }
   return "";
+}
+
+function materialLogGroupColorClass(rows) {
+  const classes = new Set(rows.map(materialLogColorClass).filter(Boolean));
+  return ["status-color-red", "status-color-gray-red", "status-color-yellow", "status-color-green"]
+    .find((className) => classes.has(className)) || "";
 }
 
 function renderLogBody() {
