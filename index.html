@@ -117,7 +117,6 @@
           <button class="ghost-button" id="saveViewButton" type="button">Save View</button>
           <button class="ghost-button" id="deleteViewButton" type="button">Delete View</button>
           <button class="ghost-button" id="columnToggle" type="button" aria-expanded="false">Columns</button>
-          <div class="column-menu" id="columnMenu" hidden></div>
         </section>
 
         <section class="view is-active" id="dashboardView">
@@ -664,10 +663,27 @@
       </form>
     </dialog>
 
+    <dialog class="columns-dialog" id="columnsDialog">
+      <div class="columns-dialog-card">
+        <div class="delivery-dialog-header">
+          <div><h3>Manage Columns</h3><p class="delivery-dialog-item">Select visible columns and drag column names into the desired order.</p></div>
+          <button class="icon-row-button" id="columnsDialogClose" type="button" aria-label="Close column manager">×</button>
+        </div>
+        <div class="columns-dialog-toolbar">
+          <button class="ghost-button" id="showAllColumns" type="button">Show All</button>
+          <button class="ghost-button" id="resetColumnLayout" type="button">Reset Layout</button>
+        </div>
+        <div class="column-menu" id="columnMenu"></div>
+        <div class="delivery-dialog-actions">
+          <button class="ghost-button primary-action" id="columnsDialogDone" type="button">Done</button>
+        </div>
+      </div>
+    </dialog>
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=buyout-group-permissions1"></script>
+    <script src="./app.js?v=column-manager-dialog1"></script>
   </body>
 </html>

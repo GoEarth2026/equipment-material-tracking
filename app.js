@@ -215,6 +215,11 @@ const els = {
   deleteView: document.querySelector("#deleteViewButton"),
   columnToggle: document.querySelector("#columnToggle"),
   columnMenu: document.querySelector("#columnMenu"),
+  columnsDialog: document.querySelector("#columnsDialog"),
+  columnsDialogClose: document.querySelector("#columnsDialogClose"),
+  columnsDialogDone: document.querySelector("#columnsDialogDone"),
+  showAllColumns: document.querySelector("#showAllColumns"),
+  resetColumnLayout: document.querySelector("#resetColumnLayout"),
   projectDashboard: document.querySelector("#projectDashboard"),
   kpiGrid: document.querySelector("#kpiGrid"),
   attentionCount: document.querySelector("#attentionCount"),
@@ -3447,8 +3452,13 @@ function saveColumnLayoutPrefs() {
 }
 
 function keepColumnMenuOpen() {
-  els.columnMenu.hidden = false;
+  if (!els.columnsDialog.open) els.columnsDialog.showModal();
   els.columnToggle.setAttribute("aria-expanded", "true");
+}
+
+function closeColumnsDialog() {
+  if (els.columnsDialog.open) els.columnsDialog.close();
+  els.columnToggle.setAttribute("aria-expanded", "false");
 }
 
 function moveColumn(sourceHeader, targetHeader) {
@@ -3492,6 +3502,22 @@ function moveColumnBefore(sourceHeader, targetHeader) {
     const targetIndex = headers.indexOf(targetHeader);
     headers.splice(targetIndex === -1 ? headers.length : targetIndex, 0, sourceHeader);
   }
+  state.columnOrder = headers;
+  saveColumnLayoutPrefs();
+  renderLog();
+  renderColumnMenu();
+  keepColumnMenuOpen();
+}
+
+function moveColumnToDropPosition(sourceHeader, targetHeader, placeAfter) {
+  if (!sourceHeader || !targetHeader || sourceHeader === targetHeader) return;
+  const headers = orderedLogHeaders();
+  const sourceIndex = headers.indexOf(sourceHeader);
+  if (sourceIndex === -1) return;
+  headers.splice(sourceIndex, 1);
+  const targetIndex = headers.indexOf(targetHeader);
+  if (targetIndex === -1) return;
+  headers.splice(targetIndex + (placeAfter ? 1 : 0), 0, sourceHeader);
   state.columnOrder = headers;
   saveColumnLayoutPrefs();
   renderLog();
@@ -4781,41 +4807,17 @@ function resetColumnLayout() {
 
 function renderColumnMenu() {
   const headers = orderedLogHeaders();
-  els.columnMenu.innerHTML = `
-    <header>
-      <span>Visible Columns</span>
-      <button id="showAllColumns" type="button">Show all</button>
-      <button id="resetColumnLayout" type="button">Reset layout</button>
-    </header>
-    <section class="column-arrange-panel">
-      <label>
-        Move Column
-        <select id="moveColumnSelect">
-          ${headers.map((header) => `<option value="${escapeHtml(header)}">${escapeHtml(header)}</option>`).join("")}
-        </select>
+  els.columnMenu.innerHTML = headers.map((header) => `
+    <div class="column-option" data-column-list-item="${escapeHtml(header)}">
+      <label class="column-visibility-control" title="Show or hide ${escapeHtml(header)}">
+        <input type="checkbox" value="${escapeHtml(header)}" aria-label="Show ${escapeHtml(header)}" ${state.hiddenColumns.has(header) ? "" : "checked"} />
       </label>
-      <label>
-        Place Before
-        <select id="moveColumnBeforeSelect">
-          ${headers.map((header) => `<option value="${escapeHtml(header)}">${escapeHtml(header)}</option>`).join("")}
-          <option value="__end">End of table</option>
-        </select>
-      </label>
-      <button id="moveColumnDirect" type="button">Move</button>
-    </section>
-    ${headers.map((header, index) => `
-      <div class="column-option">
-        <label>
-          <input type="checkbox" value="${escapeHtml(header)}" ${state.hiddenColumns.has(header) ? "" : "checked"} />
-          <span>${escapeHtml(header)}</span>
-        </label>
-        <div class="column-order-buttons">
-          <button type="button" data-move-column="${escapeHtml(header)}" data-move-direction="-1" aria-label="Move ${escapeHtml(header)} column left" title="Move left" ${index === 0 ? "disabled" : ""}>←</button>
-          <button type="button" data-move-column="${escapeHtml(header)}" data-move-direction="1" aria-label="Move ${escapeHtml(header)} column right" title="Move right" ${index === headers.length - 1 ? "disabled" : ""}>→</button>
-        </div>
+      <div class="column-list-drag-handle" draggable="true" data-column-list-drag="${escapeHtml(header)}" title="Drag to reorder ${escapeHtml(header)}">
+        <span class="column-list-grip" aria-hidden="true">::</span>
+        <strong>${escapeHtml(header)}</strong>
       </div>
-    `).join("")}
-  `;
+    </div>
+  `).join("");
 
   els.columnMenu.querySelectorAll("input[type='checkbox']").forEach((checkbox) => {
     checkbox.addEventListener("change", () => {
@@ -4825,31 +4827,34 @@ function renderColumnMenu() {
         state.hiddenColumns.add(checkbox.value);
       }
       saveColumnPrefs();
-      render();
+      renderLog();
       keepColumnMenuOpen();
     });
   });
-
-  els.columnMenu.querySelector("#showAllColumns").addEventListener("click", () => {
-    state.hiddenColumns.clear();
-    saveColumnPrefs();
-    renderColumnMenu();
-    render();
-    keepColumnMenuOpen();
+  els.columnMenu.querySelectorAll("[data-column-list-drag]").forEach((handle) => {
+    handle.addEventListener("dragstart", (event) => {
+      const item = handle.closest("[data-column-list-item]");
+      item.classList.add("is-dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", handle.dataset.columnListDrag);
+    });
+    handle.addEventListener("dragend", () => {
+      els.columnMenu.querySelectorAll(".is-dragging, .is-drag-over").forEach((item) => item.classList.remove("is-dragging", "is-drag-over"));
+    });
   });
-
-  els.columnMenu.querySelector("#resetColumnLayout").addEventListener("click", resetColumnLayout);
-
-  els.columnMenu.querySelector("#moveColumnDirect").addEventListener("click", () => {
-    moveColumnBefore(
-      els.columnMenu.querySelector("#moveColumnSelect").value,
-      els.columnMenu.querySelector("#moveColumnBeforeSelect").value,
-    );
-  });
-
-  els.columnMenu.querySelectorAll("[data-move-column]").forEach((button) => {
-    button.addEventListener("click", () => {
-      moveColumnByStep(button.dataset.moveColumn, Number(button.dataset.moveDirection));
+  els.columnMenu.querySelectorAll("[data-column-list-item]").forEach((item) => {
+    item.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      item.classList.add("is-drag-over");
+    });
+    item.addEventListener("dragleave", () => item.classList.remove("is-drag-over"));
+    item.addEventListener("drop", (event) => {
+      event.preventDefault();
+      const sourceHeader = event.dataTransfer.getData("text/plain");
+      const targetHeader = item.dataset.columnListItem;
+      const placeAfter = event.clientY > item.getBoundingClientRect().top + (item.getBoundingClientRect().height / 2);
+      moveColumnToDropPosition(sourceHeader, targetHeader, placeAfter);
     });
   });
 }
@@ -7887,8 +7892,7 @@ function setView(view) {
   }
   document.querySelector(".filters").style.display = ["admin", "development", "purchasing", "reports", "takeoff", "import"].includes(view) ? "none" : "grid";
   if (!showColumnControls) {
-    els.columnMenu.hidden = true;
-    els.columnToggle.setAttribute("aria-expanded", "false");
+    closeColumnsDialog();
   }
   renderView(view);
 }
@@ -8012,9 +8016,19 @@ async function init() {
   });
 
   els.columnToggle.addEventListener("click", () => {
-    els.columnMenu.hidden = !els.columnMenu.hidden;
-    els.columnToggle.setAttribute("aria-expanded", String(!els.columnMenu.hidden));
+    renderColumnMenu();
+    keepColumnMenuOpen();
   });
+  els.columnsDialogClose.addEventListener("click", closeColumnsDialog);
+  els.columnsDialogDone.addEventListener("click", closeColumnsDialog);
+  els.columnsDialog.addEventListener("close", () => els.columnToggle.setAttribute("aria-expanded", "false"));
+  els.showAllColumns.addEventListener("click", () => {
+    state.hiddenColumns.clear();
+    saveColumnPrefs();
+    renderColumnMenu();
+    renderLog();
+  });
+  els.resetColumnLayout.addEventListener("click", resetColumnLayout);
 
   els.addItem.addEventListener("click", addItem);
 
@@ -8253,10 +8267,6 @@ async function init() {
   });
 
   document.addEventListener("click", (event) => {
-    if (!event.target.closest(".column-controls")) {
-      els.columnMenu.hidden = true;
-      els.columnToggle.setAttribute("aria-expanded", "false");
-    }
     if (!event.target.closest(".column-filter-combo")) {
       closeColumnFilterMenus();
     }
