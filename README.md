@@ -2,6 +2,10 @@
 
 Static web app for tracking equipment and material logs by project.
 
+## Documentation
+
+- [User Guide and FAQ](docs/USER-GUIDE-AND-FAQ.md)
+
 ## GitHub Pages
 
 This folder is ready to publish from the repository root with GitHub Pages.
