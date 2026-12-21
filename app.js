@@ -53,6 +53,7 @@ const state = {
   projects: [],
   activeProjectId: "hampton-wwtp-phase-ii",
   activeView: "dashboard",
+  colorCodingMode: "none",
   hiddenColumns: new Set(),
   columnOrder: [],
   columnWidths: {},
@@ -152,6 +153,7 @@ const COLUMN_ORDER_PREF_KEY = "equipmentMaterialColumnOrder";
 const COLUMN_WIDTH_PREF_KEY = "equipmentMaterialColumnWidths";
 const LOG_FILTER_PREF_KEY = "equipmentMaterialLogColumnFilters";
 const LOG_SORT_PREF_KEY = "equipmentMaterialLogSort";
+const COLOR_CODING_PREF_KEY = "equipmentMaterialLogColorCoding";
 const EDIT_PREF_KEY = "equipmentMaterialLogEdits";
 const ADMIN_PREF_KEY = "equipmentMaterialAdminLists";
 const INITIALS_PREF_KEY = "equipmentMaterialUserInitials";
@@ -217,6 +219,7 @@ const els = {
   saveView: document.querySelector("#saveViewButton"),
   deleteView: document.querySelector("#deleteViewButton"),
   columnToggle: document.querySelector("#columnToggle"),
+  colorCodingSelect: document.querySelector("#colorCodingSelect"),
   columnMenu: document.querySelector("#columnMenu"),
   columnsDialog: document.querySelector("#columnsDialog"),
   columnsDialogClose: document.querySelector("#columnsDialogClose"),
@@ -4664,6 +4667,45 @@ function renderSubmittalParentRow(group, headers) {
   `;
 }
 
+function materialItemIsSubmitted(row) {
+  if (reportNumeric(row[FIELD.dateSubmitted]) !== null || clean(row[FIELD.submittal])) return true;
+  const status = normalizeKey(row[FIELD.status]);
+  return ["SUBMIT", "REVIEW", "APPROV", "ACCEPT", "RETURN"].some((term) => status.includes(term));
+}
+
+function materialItemIsApproved(row) {
+  if (reportNumeric(row[FIELD.submittalReturnActual]) !== null) return true;
+  const status = normalizeKey(row[FIELD.status]);
+  return ["APPROV", "ACCEPT", "NO EXCEPTION"].some((term) => status.includes(term));
+}
+
+function materialItemIsReleased(row) {
+  return Boolean(row[FIELD.isReleased] || clean(row[FIELD.released]));
+}
+
+function materialLogColorClass(row) {
+  const mode = state.colorCodingMode;
+  const submitted = materialItemIsSubmitted(row);
+  const released = materialItemIsReleased(row);
+  if (mode === "submittals") {
+    if (!submitted) return "status-color-gray-red";
+    return materialItemIsApproved(row) ? "status-color-green" : "status-color-yellow";
+  }
+  if (mode === "release") {
+    if (!submitted) return "status-color-red";
+    return released ? "status-color-green" : "status-color-yellow";
+  }
+  if (mode === "delivery") {
+    if (!released) return "status-color-gray-red";
+    const expected = reportNumeric(row[FIELD.delivery]);
+    const required = reportNumeric(row[FIELD.required]);
+    if (expected === null || required === null) return "";
+    if (expected > required) return "status-color-red";
+    return required - expected <= 14 ? "status-color-yellow" : "status-color-green";
+  }
+  return "";
+}
+
 function renderLogBody() {
   const headers = visibleLogHeaders();
   const rows = getPagedLogRows();
@@ -4676,7 +4718,7 @@ function renderLogBody() {
     if (entry.type === "parent") return renderSubmittalParentRow(entry, headers);
     const row = entry.row;
     return `
-    <tr class="${entry.parentId ? "submittal-log-child-row" : ""}" data-row-key="${escapeHtml(rowKey(row))}">
+    <tr class="${entry.parentId ? "submittal-log-child-row" : ""} ${materialLogColorClass(row)}" data-row-key="${escapeHtml(rowKey(row))}">
       <td class="action-cell" style="width: ${ACTION_COLUMN_WIDTH}px; min-width: ${ACTION_COLUMN_WIDTH}px; max-width: ${ACTION_COLUMN_WIDTH}px;">
         <label class="bulk-row-select" title="Select row for bulk edit">
           <input type="checkbox" data-bulk-row="${escapeHtml(rowKey(row))}" aria-label="Select row for bulk edit" ${state.selectedBulkRows.has(rowKey(row)) ? "checked" : ""} ${disabled} />
@@ -8063,6 +8105,9 @@ async function init() {
   loadDevelopmentNotes();
   state.userInitials = clean(localStorage.getItem(INITIALS_PREF_KEY)).toUpperCase();
   loadSavedViews();
+  const savedColorCodingMode = clean(localStorage.getItem(COLOR_CODING_PREF_KEY));
+  state.colorCodingMode = ["submittals", "release", "delivery"].includes(savedColorCodingMode) ? savedColorCodingMode : "none";
+  els.colorCodingSelect.value = state.colorCodingMode;
   state.filtered = state.rows;
   const requestedView = location.hash.slice(1) || localStorage.getItem("equipmentMaterialActiveView") || "dashboard";
   const initialView = requestedView === "documents" ? "admin" : requestedView;
@@ -8155,6 +8200,11 @@ async function init() {
   els.columnToggle.addEventListener("click", () => {
     renderColumnMenu();
     keepColumnMenuOpen();
+  });
+  els.colorCodingSelect.addEventListener("change", () => {
+    state.colorCodingMode = els.colorCodingSelect.value;
+    localStorage.setItem(COLOR_CODING_PREF_KEY, state.colorCodingMode);
+    renderLogBody();
   });
   els.columnsDialogClose.addEventListener("click", closeColumnsDialog);
   els.columnsDialogDone.addEventListener("click", closeColumnsDialog);

@@ -110,6 +110,14 @@
           <select id="savedViewSelect" aria-label="Saved views"><option value="">Saved Views</option></select>
           <button class="ghost-button" id="saveViewButton" type="button">Save View</button>
           <button class="ghost-button" id="deleteViewButton" type="button">Delete View</button>
+          <label class="color-coding-control">Color Coding
+            <select id="colorCodingSelect">
+              <option value="none">None</option>
+              <option value="submittals">Submittals</option>
+              <option value="release">Release</option>
+              <option value="delivery">Delivery</option>
+            </select>
+          </label>
           <button class="ghost-button" id="columnToggle" type="button" aria-expanded="false">Columns</button>
         </section>
 
@@ -706,6 +714,6 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=delivery-pco-number1"></script>
+    <script src="./app.js?v=log-color-coding1"></script>
   </body>
 </html>
