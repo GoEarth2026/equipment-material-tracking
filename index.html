@@ -45,6 +45,7 @@
           <button class="nav-tab" data-view="takeoff" type="button">Takeoff Import</button>
           <button class="nav-tab" data-view="import" type="button">Import Log</button>
           <span class="nav-section-label">System</span>
+          <button class="nav-tab" data-view="help" type="button">User Guide &amp; FAQ</button>
           <button class="nav-tab" data-view="development" type="button">Development Notes</button>
           <button class="nav-tab" data-view="admin" type="button">Admin</button>
         </nav>
@@ -329,6 +330,18 @@
             </section>
 
             <section class="development-notes-list" id="developmentNotesList" aria-live="polite"></section>
+          </div>
+        </section>
+
+        <section class="view" id="helpView">
+          <div class="help-layout">
+            <div class="help-toolbar">
+              <p>Current operating guide for Equipment &amp; Material Tracking</p>
+              <button class="ghost-button" id="printHelpButton" type="button">Print Guide</button>
+            </div>
+            <article class="panel help-document" id="helpContent" aria-live="polite">
+              <p class="empty">Loading user guide...</p>
+            </article>
           </div>
         </section>
 
@@ -713,7 +726,9 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=log-color-coding2"></script>
+    <script src="./app.js?v=in-app-user-guide1"></script>
   </body>
 </html>

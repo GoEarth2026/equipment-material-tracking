@@ -109,7 +109,7 @@ const state = {
   },
 };
 
-const VALID_VIEWS = new Set(["dashboard", "log", "procurement", "purchasing", "reports", "takeoff", "import", "development", "admin"]);
+const VALID_VIEWS = new Set(["dashboard", "log", "procurement", "purchasing", "reports", "takeoff", "import", "help", "development", "admin"]);
 const VALID_ADMIN_SECTIONS = new Set(["projects", "lists", "submittals", "access"]);
 const ADMIN_SECTION_PREF_KEY = "equipmentMaterialAdminSection";
 const LOG_PAGE_SIZE_PREF_KEY = "equipmentMaterialLogPageSize";
@@ -398,6 +398,8 @@ const els = {
   importFileName: document.querySelector("#importFileName"),
   importLog: document.querySelector("#importLogButton"),
   importStatus: document.querySelector("#importStatus"),
+  helpContent: document.querySelector("#helpContent"),
+  printHelp: document.querySelector("#printHelpButton"),
   deliveryDialog: document.querySelector("#deliveryDialog"),
   deliveryForm: document.querySelector("#deliveryForm"),
   deliveryDialogTitle: document.querySelector("#deliveryDialogTitle"),
@@ -7193,6 +7195,45 @@ function renderDevelopmentNotes() {
   updateSharedEditingControls();
 }
 
+let helpGuideLoaded = false;
+
+async function renderHelpGuide() {
+  if (helpGuideLoaded || !els.helpContent) return;
+  try {
+    const response = await fetch("./docs/USER-GUIDE-AND-FAQ.md", { cache: "no-cache" });
+    if (!response.ok) throw new Error(`Guide request failed with ${response.status}`);
+    const markdown = await response.text();
+    if (window.marked?.parse && window.DOMPurify?.sanitize) {
+      els.helpContent.innerHTML = window.DOMPurify.sanitize(window.marked.parse(markdown));
+    } else {
+      els.helpContent.innerHTML = `<pre class="help-fallback">${escapeHtml(markdown)}</pre>`;
+    }
+    helpGuideLoaded = true;
+  } catch (error) {
+    console.error(error);
+    els.helpContent.innerHTML = `<p class="empty">The user guide could not be loaded. Refresh the app and try again.</p>`;
+  }
+}
+
+function printHelpGuide() {
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) return window.print();
+  printWindow.document.open();
+  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Equipment &amp; Material Tracking - User Guide and FAQ</title><style>
+    @page { margin: 0.55in; }
+    body { max-width: 8.5in; margin: 0 auto; color: #1b1b1b; font: 10pt/1.45 Arial, sans-serif; }
+    h1 { border-bottom: 3px solid #e96f16; padding-bottom: 8px; font-size: 22pt; }
+    h2 { border-bottom: 1px solid #d9d5d0; padding-bottom: 4px; margin-top: 24px; font-size: 15pt; }
+    h3 { margin-top: 18px; font-size: 12pt; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #bbb; padding: 5px; text-align: left; vertical-align: top; }
+    th { background: #292929; color: #fff; }
+    code { background: #f1efec; padding: 1px 3px; }
+    a { color: #b94f08; }
+  </style></head><body>${els.helpContent.innerHTML}<script>window.addEventListener("load",()=>window.print());<\/script></body></html>`);
+  printWindow.document.close();
+}
+
 function renderAdminList(target, listName, values) {
   const disabled = canEditSharedData() ? "" : "disabled";
   const adminDisabled = canEditSharedData() && state.currentRole === "admin" ? "" : "disabled";
@@ -7993,6 +8034,7 @@ function render() {
   renderPurchasing();
   renderTakeoff();
   renderDevelopmentNotes();
+  renderHelpGuide();
   renderAdmin();
   renderDocuments();
   renderAlerts();
@@ -8007,6 +8049,7 @@ function renderView(view) {
   if (view === "purchasing") renderPurchasing();
   if (view === "reports") renderProviderReport();
   if (view === "takeoff") renderTakeoff();
+  if (view === "help") renderHelpGuide();
   if (view === "development") renderDevelopmentNotes();
   if (view === "admin") {
     renderAdmin();
@@ -8063,6 +8106,7 @@ function setView(view) {
     reports: "Reports",
     takeoff: "Takeoff Import",
     import: "Import Log",
+    help: "User Guide & FAQ",
     development: "Development Notes",
     admin: "Admin",
   }[view];
@@ -8075,7 +8119,7 @@ function setView(view) {
   if (els.tableScrollTop) {
     els.tableScrollTop.style.display = showColumnControls ? "block" : "none";
   }
-  document.querySelector(".filters").style.display = ["admin", "development", "purchasing", "reports", "takeoff", "import"].includes(view) ? "none" : "grid";
+  document.querySelector(".filters").style.display = ["admin", "help", "development", "purchasing", "reports", "takeoff", "import"].includes(view) ? "none" : "grid";
   if (!showColumnControls) {
     closeColumnsDialog();
   }
@@ -8203,6 +8247,8 @@ async function init() {
   els.sidebarToggle.addEventListener("click", () => {
     setSidebarHidden(!els.appShell.classList.contains("is-sidebar-hidden"));
   });
+
+  els.printHelp.addEventListener("click", printHelpGuide);
 
   els.columnToggle.addEventListener("click", () => {
     renderColumnMenu();
