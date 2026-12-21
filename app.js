@@ -5200,6 +5200,11 @@ function savePricingRequestSelection() {
   const defaultName = `${activeProject().name} Pricing Request ${new Date().toLocaleDateString()}`;
   const name = clean(prompt("Pricing request name:", defaultName));
   if (!name) return;
+  const duplicateName = state.pricingRequests.some((request) => (
+    request.projectId === state.activeProjectId
+    && normalizeKey(request.name) === normalizeKey(name)
+  ));
+  if (duplicateName) return alert(`A pricing request named "${name}" already exists in ${activeProject().name}. Enter a different name.`);
   const now = new Date().toISOString();
   const request = {
     id: `pricing-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
