@@ -1718,7 +1718,8 @@ tr:hover td {
 }
 
 .pricing-request-toolbar,
-.pricing-award-toolbar {
+.pricing-award-toolbar,
+.pricing-po-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -1726,7 +1727,8 @@ tr:hover td {
 }
 
 .pricing-request-toolbar label,
-.pricing-award-toolbar label {
+.pricing-award-toolbar label,
+.pricing-po-toolbar label {
   display: grid;
   gap: 5px;
   min-width: 220px;
@@ -1736,11 +1738,55 @@ tr:hover td {
   text-transform: uppercase;
 }
 
-#pricingSaveStatus {
+#pricingSaveStatus,
+#pricingPoStatus {
   align-self: center;
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
+}
+
+.pricing-po-history {
+  overflow-x: auto;
+}
+
+.pricing-po-history table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.pricing-po-history th,
+.pricing-po-history td {
+  border-top: 1px solid var(--line);
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.pricing-po-history th {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.pricing-po-history .number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pricing-change-order-dialog {
+  width: min(1120px, calc(100vw - 32px));
+}
+
+.change-order-table-shell {
+  max-height: min(52vh, 560px);
+  overflow: auto;
+}
+
+.change-order-table-shell input {
+  min-width: 110px;
+  width: 100%;
 }
 
 .pricing-cell-input,

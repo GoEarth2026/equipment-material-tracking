@@ -174,6 +174,7 @@
                 Report
                 <select id="reportTypeSelect">
                   <option value="po-invoice">PO vs. Invoice</option>
+                  <option value="purchase-accounting">Purchase Order Accounting</option>
                   <option value="delivery-status">Delivery Status</option>
                   <option value="required-onsite">Upcoming &amp; Overdue Requirements</option>
                   <option value="critical-items">Critical Items</option>
@@ -225,6 +226,13 @@
                 <button class="ghost-button primary-action" id="applyPricingAwardsButton" type="button">Apply Awarded Pricing to Material Log</button>
                 <span id="pricingSaveStatus"></span>
               </div>
+              <div class="pricing-po-toolbar">
+                <label>PO Number<input id="pricingPoNumber" type="text" placeholder="PO number" /></label>
+                <button class="ghost-button primary-action" id="issuePricingPoButton" type="button">PO Issued</button>
+                <button class="ghost-button" id="createPricingChangeOrderButton" type="button">Create Change Order</button>
+                <span id="pricingPoStatus"></span>
+              </div>
+              <div class="pricing-po-history" id="pricingPoHistory"></div>
             </section>
             <section class="report-summary" id="providerReportSummary"></section>
             <section class="table-shell report-table-shell">
@@ -609,10 +617,35 @@
       <div class="alerts-list" id="alertsList"></div>
     </dialog>
 
+    <dialog class="delivery-dialog pricing-change-order-dialog" id="pricingChangeOrderDialog">
+      <form method="dialog" id="pricingChangeOrderForm">
+        <div class="delivery-dialog-header">
+          <div><h3>Create Change Order</h3><p id="pricingChangeOrderContext" class="delivery-dialog-item"></p></div>
+          <button class="icon-row-button" id="pricingChangeOrderClose" type="button" aria-label="Close change order form">×</button>
+        </div>
+        <div class="delivery-dialog-grid">
+          <label>CHANGE ORDER NUMBER<input id="pricingChangeOrderNumber" type="text" required /></label>
+          <label>DATE<input id="pricingChangeOrderDate" type="date" required /></label>
+          <label class="delivery-notes-field">REASON / DESCRIPTION<textarea id="pricingChangeOrderNote" rows="2"></textarea></label>
+        </div>
+        <p class="field-help">Enter a positive quantity to add material or a negative quantity to deduct material. Selected Material Log items not already on the PO are included as possible additions.</p>
+        <div class="table-shell change-order-table-shell">
+          <table class="report-table">
+            <thead><tr><th>Item</th><th>Current Qty</th><th>Change Qty</th><th>Units</th><th>Unit Price</th><th>Change Amount</th></tr></thead>
+            <tbody id="pricingChangeOrderBody"></tbody>
+          </table>
+        </div>
+        <div class="delivery-dialog-actions">
+          <button class="ghost-button" id="pricingChangeOrderCancel" type="button">Cancel</button>
+          <button class="ghost-button primary-action" type="submit">Save Change Order</button>
+        </div>
+      </form>
+    </dialog>
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=awarded-vendor-total1"></script>
+    <script src="./app.js?v=po-change-orders1"></script>
   </body>
 </html>
