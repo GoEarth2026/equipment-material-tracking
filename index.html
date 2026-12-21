@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Equipment &amp; Material Tracking</title>
-    <link rel="stylesheet" href="./styles.css?v=admin-sections1" />
+    <link rel="stylesheet" href="./styles.css?v=professional-theme1" />
   </head>
   <body>
     <section class="auth-gate" id="authGate" hidden>
       <div class="auth-panel">
-        <div class="brand-mark">EM</div>
+        <img class="auth-brand-logo" src="./gofast-productions-logo.png" alt="GOFAST Digital Productions" />
         <div>
           <h1>Equipment &amp; Material Tracking</h1>
           <p>Sign in to view project records and shared files.</p>
@@ -26,40 +26,34 @@
     <div class="app-shell" id="appShell">
       <aside class="sidebar" aria-label="App navigation">
         <div class="brand">
-          <div class="brand-mark">EM</div>
-          <div>
+          <img class="brand-logo" src="./gofast-productions-logo.png" alt="GOFAST Digital Productions" />
+          <div class="brand-product">
             <h1>Equipment &amp; Material Tracking</h1>
-            <p>Hampton WWTP Upgrade Phase II</p>
+            <p>Project controls</p>
           </div>
         </div>
 
         <nav class="nav-tabs" aria-label="Views">
+          <span class="nav-section-label">Project</span>
           <button class="nav-tab is-active" data-view="dashboard" type="button">Dashboard</button>
           <button class="nav-tab" data-view="log" type="button">Material Log</button>
           <button class="nav-tab" data-view="procurement" type="button">Procurement</button>
+          <span class="nav-section-label">Purchasing</span>
           <button class="nav-tab" data-view="purchasing" type="button">Purchasing</button>
+          <span class="nav-section-label">Analysis &amp; Data</span>
           <button class="nav-tab" data-view="reports" type="button">Reports</button>
           <button class="nav-tab" data-view="takeoff" type="button">Takeoff Import</button>
           <button class="nav-tab" data-view="import" type="button">Import Log</button>
+          <span class="nav-section-label">System</span>
           <button class="nav-tab" data-view="development" type="button">Development Notes</button>
           <button class="nav-tab" data-view="admin" type="button">Admin</button>
         </nav>
-
-        <section class="panel goals">
-          <h2>App Goals</h2>
-          <ul>
-            <li>Keep every equipment and material item traceable from the baseline log.</li>
-            <li>Show what is late, unreleased, or still in procurement.</li>
-            <li>Give project teams fast filters by area, provider, status, and spec section.</li>
-            <li>Preserve notes and spreadsheet row references for auditability.</li>
-          </ul>
-        </section>
       </aside>
 
       <main class="main">
         <header class="topbar">
           <div>
-            <p class="eyebrow">Baseline imported from EQUIPMENT &amp; MATERIAL LOG.xlsx</p>
+            <p class="eyebrow">Project workspace</p>
             <h2 id="view-title">Dashboard</h2>
             <p class="sync-status" id="syncStatus">Local mode</p>
           </div>

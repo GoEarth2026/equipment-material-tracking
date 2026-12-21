@@ -1,16 +1,16 @@
 :root {
   color-scheme: light;
-  --ink: #17201d;
-  --muted: #66736e;
-  --line: #d9dfdc;
-  --surface: #f6f7f4;
+  --ink: #1b1b1b;
+  --muted: #69645f;
+  --line: #d9d5d0;
+  --surface: #f4f3f1;
   --panel: #ffffff;
-  --accent: #116a5c;
-  --accent-2: #315c8a;
-  --warn: #bc6c25;
+  --accent: #e96f16;
+  --accent-2: #252525;
+  --warn: #c45f16;
   --danger: #b42318;
   --ok: #23764a;
-  --shadow: 0 10px 32px rgba(23, 32, 29, 0.08);
+  --shadow: 0 8px 24px rgba(20, 20, 20, 0.08);
 }
 
 * {
@@ -51,7 +51,7 @@ select {
 }
 
 .delivery-dialog::backdrop {
-  background: rgba(23, 32, 29, 0.36);
+  background: rgba(18, 18, 18, 0.42);
 }
 
 .delivery-dialog form {
@@ -112,9 +112,9 @@ select {
 }
 
 .sidebar {
-  background: #24332e;
-  color: #f8fbf8;
-  padding: 22px;
+  background: #171717;
+  color: #ffffff;
+  padding: 20px 18px;
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -126,20 +126,24 @@ select {
 
 .brand {
   display: grid;
-  grid-template-columns: 48px 1fr;
-  gap: 12px;
-  align-items: center;
+  gap: 13px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-.brand-mark {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  background: #d7e7df;
-  color: #14362f;
-  border-radius: 8px;
-  font-weight: 800;
+.brand-logo {
+  display: block;
+  width: min(100%, 244px);
+  height: 58px;
+  object-fit: contain;
+  object-position: left center;
+  background: #fff;
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+
+.brand-product {
+  padding-left: 2px;
 }
 
 .brand h1,
@@ -151,36 +155,55 @@ p {
 }
 
 .brand h1 {
-  font-size: 18px;
-  line-height: 1.2;
+  font-size: 17px;
+  line-height: 1.25;
 }
 
 .brand p {
   margin-top: 4px;
-  color: #b8c7c2;
+  color: #aaa49e;
   font-size: 13px;
   line-height: 1.35;
 }
 
 .nav-tabs {
   display: grid;
-  gap: 8px;
+  gap: 5px;
+}
+
+.nav-section-label {
+  margin: 13px 10px 3px;
+  color: #8f8983;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nav-section-label:first-child {
+  margin-top: 0;
 }
 
 .nav-tab {
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
-  color: #f8fbf8;
-  padding: 11px 12px;
-  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #dedbd8;
+  padding: 10px 12px;
+  border-radius: 6px;
   text-align: left;
   cursor: pointer;
 }
 
+.nav-tab:hover {
+  background: #232323;
+  color: #fff;
+}
+
 .nav-tab.is-active {
-  background: #f8fbf8;
-  color: #1f312b;
+  background: #292929;
+  color: #fff;
   font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .panel {
@@ -215,7 +238,7 @@ p {
 
 .main {
   min-width: 0;
-  padding: 24px;
+  padding: 24px 28px;
 }
 
 .topbar {
@@ -227,10 +250,10 @@ p {
 }
 
 .eyebrow {
-  color: var(--muted);
+  color: var(--accent);
   font-size: 12px;
   text-transform: uppercase;
-  font-weight: 700;
+  font-weight: 800;
   margin-bottom: 6px;
 }
 
@@ -279,7 +302,7 @@ p {
 
 input,
 select {
-  border: 1px solid #c9d2ce;
+  border: 1px solid #cbc7c2;
   border-radius: 8px;
   padding: 9px 10px;
   background: #fff;
@@ -293,12 +316,22 @@ select {
 
 .ghost-button {
   min-height: 38px;
-  border: 1px solid #b9c4bf;
+  border: 1px solid #c5c0ba;
   background: #fff;
-  color: #253832;
+  color: #252525;
   border-radius: 8px;
   padding: 0 13px;
   cursor: pointer;
+}
+
+.ghost-button:hover:not(:disabled) {
+  border-color: #8c8680;
+  background: #f8f7f5;
+}
+
+.primary-action:hover:not(:disabled) {
+  border-color: #cc5c0c;
+  background: #cc5c0c;
 }
 
 button:disabled,
@@ -891,7 +924,7 @@ table {
 
 th,
 td {
-  border-bottom: 1px solid #e2e7e4;
+  border-bottom: 1px solid #e5e1dc;
   padding: 9px 10px;
   text-align: left;
   vertical-align: top;
@@ -945,7 +978,7 @@ th {
   bottom: 8px;
   left: 3px;
   width: 1px;
-  background: #c4cec9;
+  background: #77716b;
 }
 
 .column-resize-handle:hover::after {
@@ -970,9 +1003,9 @@ td.date-conflict {
 }
 
 .editable-cell:focus {
-  outline: 2px solid #7aa7d9;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
-  background: #fff;
+  background: #fffaf6;
 }
 
 .editable-cell:empty::before {
@@ -1226,10 +1259,18 @@ th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #edf2ef;
-  color: #273b34;
+  background: #292929;
+  color: #ffffff;
   font-size: 12px;
   text-transform: uppercase;
+}
+
+tbody tr:nth-child(even) td:not(.date-conflict) {
+  background: #faf9f7;
+}
+
+tbody tr:hover td:not(.date-conflict) {
+  background: #fff6ef;
 }
 
 .th-control {
@@ -2210,6 +2251,10 @@ dd {
     position: static;
   }
 
+  .brand-logo {
+    width: min(100%, 280px);
+  }
+
   .nav-tabs,
   .filters,
   .kpi-grid,
@@ -2266,13 +2311,14 @@ dd {
   }
 }
 
-.auth-gate { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #eef3f1; }
+.auth-gate { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f1efec; }
 .auth-gate[hidden] { display: none; }
-.auth-panel { width: min(420px, 100%); display: grid; gap: 18px; padding: 28px; border: 1px solid #cbd5d1; border-radius: 8px; background: #fff; box-shadow: 0 18px 50px rgba(25, 42, 36, 0.12); }
+.auth-panel { width: min(420px, 100%); display: grid; gap: 18px; padding: 28px; border: 1px solid #d4cfc9; border-top: 4px solid var(--accent); border-radius: 8px; background: #fff; box-shadow: 0 18px 50px rgba(20, 20, 20, 0.12); }
+.auth-brand-logo { display: block; width: min(100%, 290px); max-height: 90px; object-fit: contain; object-position: left center; }
 .auth-panel h1, .auth-panel p { margin: 0; }
 .auth-form { display: grid; gap: 14px; }
 .auth-form label { display: grid; gap: 6px; font-weight: 700; }
-.auth-form input { min-height: 42px; border: 1px solid #aebcb6; border-radius: 5px; padding: 8px 10px; }
+.auth-form input { min-height: 42px; border: 1px solid #bdb7b1; border-radius: 5px; padding: 8px 10px; }
 .auth-message { min-height: 20px; color: #9b2c2c; font-size: 0.9rem; }
 .account-menu { display: grid; justify-items: end; gap: 2px; max-width: 230px; font-size: 0.78rem; }
 #currentUserLabel { overflow-wrap: anywhere; }
