@@ -1746,6 +1746,16 @@ tr:hover td {
   gap: 8px;
 }
 
+.buyout-group-entry {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.buyout-group-entry .icon-row-button {
+  align-self: center;
+}
+
 .buyout-group-list .ghost-button.is-active {
   background: var(--accent);
   border-color: var(--accent);

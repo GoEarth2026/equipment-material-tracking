@@ -593,6 +593,11 @@ function mergeRecordsById(current = [], existing = []) {
   const records = new Map();
   [...existing, ...current].filter((item) => clean(item?.id)).forEach((item) => {
     const previous = records.get(item.id);
+    if (previous?.deletedAt && !item.deletedAt) return;
+    if (item.deletedAt && !previous?.deletedAt) {
+      records.set(item.id, item);
+      return;
+    }
     const itemTime = Date.parse(item.updatedAt || item.sentAt || item.createdAt || 0) || 0;
     const previousTime = Date.parse(previous?.updatedAt || previous?.sentAt || previous?.createdAt || 0) || 0;
     if (!previous || itemTime >= previousTime) records.set(item.id, item);
@@ -718,6 +723,7 @@ function supplierSetFromSharedState(sharedState = {}) {
 function backfillBuyoutGroupAssignments(sharedState = {}) {
   const groupsByProject = new Map();
   (sharedState.pricingRequests || []).forEach((group) => {
+    if (group.deletedAt) return;
     if (!groupsByProject.has(group.projectId)) groupsByProject.set(group.projectId, []);
     groupsByProject.get(group.projectId).push(group);
   });
@@ -5197,7 +5203,7 @@ function vendorPricingReportItems() {
 }
 
 function activePricingRequest() {
-  return state.pricingRequests.find((request) => request.id === state.activePricingRequestId && request.projectId === state.activeProjectId) || null;
+  return state.pricingRequests.find((request) => !request.deletedAt && request.id === state.activePricingRequestId && request.projectId === state.activeProjectId) || null;
 }
 
 function pricingVendorId(name) {
@@ -5299,7 +5305,7 @@ function pricingRequestItems(request = activePricingRequest()) {
 
 function buyoutGroupsForProject(projectId = state.activeProjectId) {
   return state.pricingRequests
-    .filter((group) => group.projectId === projectId)
+    .filter((group) => !group.deletedAt && group.projectId === projectId)
     .sort((a, b) => clean(a.name).localeCompare(clean(b.name)));
 }
 
@@ -5382,6 +5388,76 @@ function createBuyoutGroupFromForm(event) {
   queueSharedSave();
   renderPurchasing();
   els.pricingSaveStatus.textContent = `${group.name} created`;
+}
+
+function updateBuyoutGroupRowNames(group, oldName, newName) {
+  const rows = group.projectId === state.activeProjectId ? state.rows : (state.rowsByProject[group.projectId] || []);
+  let savedEdits = {};
+  try {
+    savedEdits = JSON.parse(localStorage.getItem(EDIT_PREF_KEY) || "{}");
+  } catch {
+    savedEdits = {};
+  }
+  const now = new Date().toISOString();
+  rows.forEach((row) => {
+    if (normalizeKey(row[FIELD.buyoutGroup]) !== normalizeKey(oldName)) return;
+    const previousValue = row[FIELD.buyoutGroup];
+    row[FIELD.buyoutGroup] = newName || null;
+    row._updatedAt = now;
+    row._updatedBy = actorLabel();
+    row._fieldUpdatedAt = { ...(row._fieldUpdatedAt || {}), [FIELD.buyoutGroup]: now };
+    savedEdits[rowKey(row)] = { ...(savedEdits[rowKey(row)] || {}), [FIELD.buyoutGroup]: newName || null };
+    recordActivity(row, FIELD.buyoutGroup, previousValue, newName || null, newName ? "Buyout Group renamed" : "Buyout Group deleted", group.projectId);
+  });
+  state.rowsByProject[group.projectId] = rows;
+  localStorage.setItem(projectRowsKey(group.projectId), JSON.stringify(rows));
+  localStorage.setItem(EDIT_PREF_KEY, JSON.stringify(savedEdits));
+  if (group.projectId === state.activeProjectId) {
+    state.rows = rows;
+    state.filtered = state.rows.filter(matchesFilters);
+  }
+}
+
+function renameBuyoutGroup(groupId) {
+  if (!requireSharedEditing()) return;
+  if (!["admin", "editor"].includes(state.currentRole)) return alert("Editor or Admin access is required to rename a Buyout Group.");
+  const group = state.pricingRequests.find((item) => item.id === groupId && !item.deletedAt);
+  if (!group) return;
+  const name = clean(prompt("Rename Buyout Group:", group.name));
+  if (!name || name === group.name) return;
+  const duplicate = buyoutGroupsForProject(group.projectId).some((item) => item.id !== group.id && normalizeKey(item.name) === normalizeKey(name));
+  if (duplicate) return alert(`A Buyout Group named "${name}" already exists in this project.`);
+  const oldName = group.name;
+  group.name = name;
+  group.updatedAt = new Date().toISOString();
+  group.renamedBy = actorLabel();
+  updateBuyoutGroupRowNames(group, oldName, name);
+  queueSharedSave();
+  renderLog();
+  renderColumnMenu();
+  renderPurchasing();
+}
+
+function deleteBuyoutGroup(groupId) {
+  if (!requireSharedEditing()) return;
+  if (state.currentRole !== "admin") return alert("Admin access is required to delete a Buyout Group.");
+  const group = state.pricingRequests.find((item) => item.id === groupId && !item.deletedAt);
+  if (!group) return;
+  const purchaseOrders = pricingPurchaseOrders(group);
+  const changeOrderCount = purchaseOrders.reduce((count, purchaseOrder) => count + (purchaseOrder.changeOrders || []).length, 0);
+  const historyWarning = purchaseOrders.length
+    ? ` This will also remove ${purchaseOrders.length} PO record${purchaseOrders.length === 1 ? "" : "s"} and ${changeOrderCount} Change Order record${changeOrderCount === 1 ? "" : "s"} from the app.`
+    : "";
+  if (!confirm(`Delete the ${group.name} Buyout Group and clear it from assigned Material Log items?${historyWarning} This cannot be undone in the app.`)) return;
+  updateBuyoutGroupRowNames(group, group.name, null);
+  group.deletedAt = new Date().toISOString();
+  group.deletedBy = actorLabel();
+  group.updatedAt = group.deletedAt;
+  if (state.activePricingRequestId === group.id) state.activePricingRequestId = "";
+  queueSharedSave();
+  renderLog();
+  renderColumnMenu();
+  renderPurchasing();
 }
 
 function addPricingVendor() {
@@ -5731,7 +5807,7 @@ function genericReportDefinition() {
     const selectedProjects = selectedReportProjects();
     const projectById = new Map(selectedProjects.map((project) => [project.id, project]));
     const selectedProvider = clean(els.reportProvider.value || "all");
-    const rows = state.pricingRequests.flatMap((request) => pricingPurchaseOrders(request).map((purchaseOrder) => {
+    const rows = state.pricingRequests.filter((request) => !request.deletedAt).flatMap((request) => pricingPurchaseOrders(request).map((purchaseOrder) => {
       const originalTotal = purchaseOrderOriginalTotal(purchaseOrder);
       const changeTotal = purchaseOrderChangeTotal(purchaseOrder);
       return {
@@ -6031,7 +6107,7 @@ function populateReportFilters() {
   const selectedProjectIds = new Set(selectedReportProjects().map((project) => project.id));
   const providers = uniqueSorted([
     ...selectedReportProjects().flatMap((project) => loadRowsForProject(project)).map((row) => clean(row[FIELD.provider]) || "No provider"),
-    ...state.pricingRequests.filter((request) => selectedProjectIds.has(request.projectId))
+    ...state.pricingRequests.filter((request) => !request.deletedAt && selectedProjectIds.has(request.projectId))
       .flatMap((request) => pricingPurchaseOrders(request).map((purchaseOrder) => purchaseOrder.vendorName)),
   ]);
   const currentProviderValue = els.reportProvider.value || "all";
@@ -6161,13 +6237,21 @@ function renderPricingPurchaseOrderHistory(request = activePricingRequest()) {
 
 function renderBuyoutGroupManager() {
   const groups = buyoutGroupsForProject();
+  const canRename = ["admin", "editor"].includes(state.currentRole);
+  const canDelete = state.currentRole === "admin";
   els.buyoutGroupCount.textContent = `${groups.length} group${groups.length === 1 ? "" : "s"}`;
-  els.buyoutGroupList.innerHTML = groups.map((group) => `<button class="ghost-button ${group.id === state.activePricingRequestId ? "is-active" : ""}" type="button" data-open-buyout-group="${escapeHtml(group.id)}">${escapeHtml(group.name)} (${(group.rowKeys || []).length})${group.finalizedAt ? " - Finalized" : ""}</button>`).join("") || `<span class="meta">No Buyout Groups have been created for this project.</span>`;
+  els.buyoutGroupList.innerHTML = groups.map((group) => `<div class="buyout-group-entry"><button class="ghost-button ${group.id === state.activePricingRequestId ? "is-active" : ""}" type="button" data-open-buyout-group="${escapeHtml(group.id)}">${escapeHtml(group.name)} (${(group.rowKeys || []).length})${group.finalizedAt ? " - Finalized" : ""}</button>${canRename ? `<button class="icon-row-button" type="button" data-rename-buyout-group="${escapeHtml(group.id)}" aria-label="Rename ${escapeHtml(group.name)}" title="Rename Buyout Group">✎</button>` : ""}${canDelete ? `<button class="icon-row-button danger" type="button" data-delete-buyout-group="${escapeHtml(group.id)}" aria-label="Delete ${escapeHtml(group.name)}" title="Delete Buyout Group">×</button>` : ""}</div>`).join("") || `<span class="meta">No Buyout Groups have been created for this project.</span>`;
   els.buyoutGroupList.querySelectorAll("[data-open-buyout-group]").forEach((button) => {
     button.addEventListener("click", () => {
       state.activePricingRequestId = button.dataset.openBuyoutGroup;
       renderPurchasing();
     });
+  });
+  els.buyoutGroupList.querySelectorAll("[data-rename-buyout-group]").forEach((button) => {
+    button.addEventListener("click", () => renameBuyoutGroup(button.dataset.renameBuyoutGroup));
+  });
+  els.buyoutGroupList.querySelectorAll("[data-delete-buyout-group]").forEach((button) => {
+    button.addEventListener("click", () => deleteBuyoutGroup(button.dataset.deleteBuyoutGroup));
   });
 }
 
