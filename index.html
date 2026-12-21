@@ -163,6 +163,14 @@
 
         <section class="view" id="purchasingView">
           <div class="report-layout purchasing-layout">
+            <section class="panel purchasing-po-summary">
+              <div class="section-heading">
+                <div><h3>Purchase Order Summary</h3><p class="meta">Issued purchase orders for the current project, organized by Buyout Group.</p></div>
+                <span id="purchasingPoSummaryCount">0 purchase orders</span>
+              </div>
+              <div class="purchasing-po-summary-list" id="purchasingPoSummaryList"></div>
+              <div class="purchasing-po-summary-detail" id="purchasingPoSummaryDetail"></div>
+            </section>
             <section class="panel buyout-group-manager">
               <div class="section-heading">
                 <div><h3>Buyout Groups</h3><p class="meta">Create a group here or assign one directly in the Material Log.</p></div>
@@ -678,6 +686,6 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=column-manager-dialog1"></script>
+    <script src="./app.js?v=purchasing-po-summary1"></script>
   </body>
 </html>

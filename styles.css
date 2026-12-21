@@ -1712,6 +1712,92 @@ tr:hover td {
   padding: 14px;
 }
 
+.purchasing-po-summary {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+}
+
+.purchasing-po-summary-table-wrap,
+.purchasing-po-detail-table-wrap {
+  overflow-x: auto;
+}
+
+.purchasing-po-summary-table,
+.purchasing-po-detail-table {
+  min-width: 760px;
+  table-layout: auto;
+}
+
+.purchasing-po-summary-table tbody tr.is-selected td {
+  background: #fff0e5;
+}
+
+.po-summary-open {
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: transparent;
+  color: #b94f08;
+  cursor: pointer;
+  font-weight: 800;
+  padding: 2px 0;
+}
+
+.po-summary-open:hover,
+.po-summary-open:focus-visible {
+  color: var(--accent);
+}
+
+.purchasing-po-summary-detail {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.purchasing-po-summary-detail:empty {
+  display: none;
+}
+
+.po-summary-prompt {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.po-summary-detail-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.po-summary-detail-heading h4,
+.po-summary-detail-heading p {
+  margin: 0;
+}
+
+.po-summary-detail-heading h4 {
+  font-size: 16px;
+}
+
+.po-summary-detail-heading p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.po-summary-detail-heading > strong {
+  color: var(--accent-2);
+  font-size: 20px;
+}
+
+.purchasing-po-detail-table tfoot td {
+  background: #292929;
+  color: #fff;
+  font-weight: 800;
+}
+
 .buyout-group-manager {
   display: grid;
   gap: 12px;

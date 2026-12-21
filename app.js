@@ -97,6 +97,7 @@ const state = {
   activityLog: [],
   savedViews: [],
   detailRowKey: "",
+  selectedPurchasingPoId: "",
   editingChannel: null,
   activeEditors: [],
   adminListsLoadedFromCloud: false,
@@ -256,6 +257,9 @@ const els = {
   buyoutGroupInput: document.querySelector("#buyoutGroupInput"),
   buyoutGroupList: document.querySelector("#buyoutGroupList"),
   buyoutGroupCount: document.querySelector("#buyoutGroupCount"),
+  purchasingPoSummaryCount: document.querySelector("#purchasingPoSummaryCount"),
+  purchasingPoSummaryList: document.querySelector("#purchasingPoSummaryList"),
+  purchasingPoSummaryDetail: document.querySelector("#purchasingPoSummaryDetail"),
   pricingReportSummary: document.querySelector("#pricingReportSummary"),
   pricingReportHead: document.querySelector("#pricingReportHead"),
   pricingReportBody: document.querySelector("#pricingReportBody"),
@@ -6240,6 +6244,64 @@ function renderPricingPurchaseOrderHistory(request = activePricingRequest()) {
   </table>`;
 }
 
+function projectPurchaseOrders() {
+  return buyoutGroupsForProject().flatMap((group) => pricingPurchaseOrders(group).map((purchaseOrder) => ({
+    group,
+    purchaseOrder,
+  }))).sort((a, b) => {
+    const issuedOrder = clean(b.purchaseOrder.issuedAt).localeCompare(clean(a.purchaseOrder.issuedAt));
+    return issuedOrder || clean(a.purchaseOrder.poNumber).localeCompare(clean(b.purchaseOrder.poNumber));
+  });
+}
+
+function renderPurchasingPoSummary() {
+  const records = projectPurchaseOrders();
+  const selectedRecord = records.find(({ purchaseOrder }) => purchaseOrder.id === state.selectedPurchasingPoId) || null;
+  if (state.selectedPurchasingPoId && !selectedRecord) state.selectedPurchasingPoId = "";
+  els.purchasingPoSummaryCount.textContent = `${records.length} purchase order${records.length === 1 ? "" : "s"}`;
+  els.purchasingPoSummaryList.innerHTML = records.length ? `<div class="purchasing-po-summary-table-wrap"><table class="purchasing-po-summary-table">
+    <thead><tr><th>PO Number</th><th>Vendor</th><th>Buyout Group</th><th>Issued</th><th>Items</th><th>Current Commitment</th></tr></thead>
+    <tbody>${records.map(({ group, purchaseOrder }) => {
+      const lines = purchaseOrderReportLines(purchaseOrder);
+      const total = purchaseOrderOriginalTotal(purchaseOrder) + purchaseOrderChangeTotal(purchaseOrder);
+      const isSelected = purchaseOrder.id === state.selectedPurchasingPoId;
+      return `<tr class="${isSelected ? "is-selected" : ""}">
+        <td><button class="po-summary-open" type="button" data-open-purchasing-po="${escapeHtml(purchaseOrder.id)}" aria-expanded="${isSelected}">${escapeHtml(purchaseOrder.poNumber)}</button></td>
+        <td>${escapeHtml(purchaseOrder.vendorName)}</td>
+        <td>${escapeHtml(group.name)}</td>
+        <td>${escapeHtml(purchaseOrder.issuedAt ? new Date(purchaseOrder.issuedAt).toLocaleDateString() : "")}</td>
+        <td class="number-cell">${escapeHtml(lines.length)}</td>
+        <td class="number-cell"><strong>${escapeHtml(formattedMoney(total))}</strong></td>
+      </tr>`;
+    }).join("")}</tbody>
+  </table></div>` : `<p class="empty">No purchase orders have been issued for this project.</p>`;
+  els.purchasingPoSummaryList.querySelectorAll("[data-open-purchasing-po]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.selectedPurchasingPoId = state.selectedPurchasingPoId === button.dataset.openPurchasingPo ? "" : button.dataset.openPurchasingPo;
+      renderPurchasingPoSummary();
+    });
+  });
+  if (!selectedRecord) {
+    els.purchasingPoSummaryDetail.innerHTML = records.length ? `<p class="po-summary-prompt">Select a PO number to view its material list.</p>` : "";
+    return;
+  }
+  const { group, purchaseOrder } = selectedRecord;
+  const lines = purchaseOrderReportLines(purchaseOrder);
+  const originalTotal = purchaseOrderOriginalTotal(purchaseOrder);
+  const changeTotal = purchaseOrderChangeTotal(purchaseOrder);
+  els.purchasingPoSummaryDetail.innerHTML = `<div class="po-summary-detail-heading">
+    <div><h4>PO ${escapeHtml(purchaseOrder.poNumber)} · ${escapeHtml(purchaseOrder.vendorName)}</h4><p>${escapeHtml(group.name)} · ${lines.length} item${lines.length === 1 ? "" : "s"}</p></div>
+    <strong>${escapeHtml(formattedMoney(originalTotal + changeTotal))}</strong>
+  </div>
+  <div class="purchasing-po-detail-table-wrap"><table class="purchasing-po-detail-table">
+    <thead><tr><th>Category</th><th>Item</th><th>Quantity</th><th>Units</th><th>Unit Cost</th><th>Extended Cost</th></tr></thead>
+    <tbody>${lines.map((line) => `<tr>
+      <td>${escapeHtml(line.category)}</td><td>${escapeHtml(line.description)}</td><td class="number-cell">${escapeHtml(line.quantity)}</td><td>${escapeHtml(line.unit)}</td><td class="number-cell">${escapeHtml(formattedMoney(line.unitPrice))}</td><td class="number-cell">${escapeHtml(formattedMoney(line.extended))}</td>
+    </tr>`).join("") || `<tr><td colspan="6" class="empty">No materials remain on this PO.</td></tr>`}</tbody>
+    <tfoot><tr><td colspan="5">Current PO Total</td><td class="number-cell">${escapeHtml(formattedMoney(originalTotal + changeTotal))}</td></tr></tfoot>
+  </table></div>`;
+}
+
 function renderBuyoutGroupManager() {
   const groups = buyoutGroupsForProject();
   const canRename = ["admin", "editor"].includes(state.currentRole);
@@ -6427,6 +6489,7 @@ function renderProviderReport() {
 
 function renderPurchasing() {
   if (!els.reportPricingDate.value) els.reportPricingDate.value = new Date().toISOString().slice(0, 10);
+  renderPurchasingPoSummary();
   renderBuyoutGroupManager();
   renderPricingRequestControls();
   renderVendorPricingReport();
