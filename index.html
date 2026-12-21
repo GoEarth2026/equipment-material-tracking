@@ -170,10 +170,21 @@
 
         <section class="view" id="purchasingView">
           <div class="report-layout purchasing-layout">
+            <section class="panel buyout-group-manager">
+              <div class="section-heading">
+                <div><h3>Buyout Groups</h3><p class="meta">Create a group here or assign one directly in the Material Log.</p></div>
+                <span id="buyoutGroupCount">0 groups</span>
+              </div>
+              <form class="buyout-group-form" id="buyoutGroupForm">
+                <label>New Buyout Group<input id="buyoutGroupInput" type="text" placeholder="Group name" required /></label>
+                <button class="ghost-button primary-action" type="submit">Create Buyout Group</button>
+              </form>
+              <div class="buyout-group-list" id="buyoutGroupList"></div>
+            </section>
             <section class="panel pricing-request-workspace" id="pricingRequestWorkspace">
               <div class="pricing-request-toolbar">
-                <label>Saved Pricing Request<select id="pricingRequestSelect"><option value="">Current Log Selection</option></select></label>
-                <button class="ghost-button" id="savePricingRequestButton" type="button">Save Current Selection</button>
+                <label>Active Buyout Group<select id="pricingRequestSelect"><option value="">Select Buyout Group</option></select></label>
+                <button class="ghost-button" id="savePricingRequestButton" type="button">Create Group from Selected Items</button>
                 <button class="ghost-button" id="addPricingItemsButton" type="button">Add Selected Log Items</button>
                 <label>Selected Vendor for PO / Print<select id="pricingVendorSelect"></select></label>
                 <label>Add Vendor<input id="pricingVendorInput" type="text" list="pricingVendorOptions" placeholder="Vendor name" /></label>
@@ -657,6 +668,6 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=pricing-order1"></script>
+    <script src="./app.js?v=buyout-groups1"></script>
   </body>
 </html>

@@ -1717,6 +1717,41 @@ tr:hover td {
   padding: 14px;
 }
 
+.buyout-group-manager {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.buyout-group-form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.buyout-group-form label {
+  display: grid;
+  gap: 5px;
+  min-width: min(360px, 100%);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.buyout-group-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.buyout-group-list .ghost-button.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
 .pricing-request-toolbar,
 .pricing-award-toolbar,
 .pricing-po-toolbar {

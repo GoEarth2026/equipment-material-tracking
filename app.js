@@ -14,6 +14,7 @@ const FIELD = {
   qtyDelivered: "QTY. DELIVERED",
   spec: "SPECIFICATION SECTION",
   provider: "PROVIDED BY:",
+  buyoutGroup: "BUYOUT GROUPS",
   area: "AREA / BUILDING",
   room: "ROOM",
   system: "SYSTEM",
@@ -127,6 +128,7 @@ const AUTOCOMPLETE_FILTERS = new Set([
   FIELD.endConnection,
   FIELD.spec,
   FIELD.provider,
+  FIELD.buyoutGroup,
   FIELD.area,
   FIELD.room,
   FIELD.system,
@@ -139,6 +141,7 @@ const PRESERVE_NONBLANK_FIELDS = [
   FIELD.category,
   FIELD.type,
   FIELD.endConnection,
+  FIELD.buyoutGroup,
   FIELD.submittal,
   FIELD.unitPricePo,
 ];
@@ -244,6 +247,10 @@ const els = {
   printProviderReport: document.querySelector("#printProviderReportButton"),
   exportProviderReport: document.querySelector("#exportProviderReportButton"),
   pricingRequestWorkspace: document.querySelector("#pricingRequestWorkspace"),
+  buyoutGroupForm: document.querySelector("#buyoutGroupForm"),
+  buyoutGroupInput: document.querySelector("#buyoutGroupInput"),
+  buyoutGroupList: document.querySelector("#buyoutGroupList"),
+  buyoutGroupCount: document.querySelector("#buyoutGroupCount"),
   pricingReportSummary: document.querySelector("#pricingReportSummary"),
   pricingReportHead: document.querySelector("#pricingReportHead"),
   pricingReportBody: document.querySelector("#pricingReportBody"),
@@ -708,8 +715,32 @@ function supplierSetFromSharedState(sharedState = {}) {
   return suppliers;
 }
 
+function backfillBuyoutGroupAssignments(sharedState = {}) {
+  const groupsByProject = new Map();
+  (sharedState.pricingRequests || []).forEach((group) => {
+    if (!groupsByProject.has(group.projectId)) groupsByProject.set(group.projectId, []);
+    groupsByProject.get(group.projectId).push(group);
+  });
+  Object.entries(sharedState.rowsByProject || {}).forEach(([projectId, rows]) => {
+    const memberships = new Map();
+    (groupsByProject.get(projectId) || []).forEach((group) => {
+      (group.rowKeys || []).forEach((key) => {
+        if (!memberships.has(String(key))) memberships.set(String(key), new Set());
+        memberships.get(String(key)).add(group.name);
+      });
+    });
+    (rows || []).forEach((row, index) => {
+      if (clean(row?.[FIELD.buyoutGroup])) return;
+      const key = String(row?._rowNumber || row?.[FIELD.tag] || index);
+      const names = [...(memberships.get(key) || [])];
+      if (names.length === 1) row[FIELD.buyoutGroup] = names[0];
+    });
+  });
+}
+
 function normalizeSharedStateForSave(sharedState = {}) {
   const cleaned = stripSharedBackups(sharedState);
+  backfillBuyoutGroupAssignments(cleaned);
   cleaned.projects = projectsWithStoredRows(
     Array.isArray(cleaned.projects) ? cleaned.projects : [],
     cleaned.rowsByProject || {},
@@ -1700,6 +1731,10 @@ function loadSavedEdits() {
 
 function saveCellEdit(row, header, value) {
   if (!requireSharedEditing()) return;
+  if (header === FIELD.buyoutGroup) {
+    value = syncRowBuyoutGroup(row, value);
+    if (value === undefined) return false;
+  }
   const previousValue = row[header];
   let saved = {};
   try {
@@ -1729,6 +1764,7 @@ function saveCellEdit(row, header, value) {
   if (header === FIELD.provider) addAdminValue("suppliers", value, false);
   if (isAddedRow(row)) saveAddedItems();
   saveCurrentProjectRows();
+  return true;
 }
 
 function populateProjectSelect() {
@@ -2904,6 +2940,7 @@ function matchesFilters(row) {
     deliveriesForExport(row),
     row[FIELD.spec],
     row[FIELD.provider],
+    row[FIELD.buyoutGroup],
     row[FIELD.area],
     row[FIELD.room],
     displayValue(row, FIELD.system),
@@ -3144,7 +3181,7 @@ function dateConflict(row, header) {
 }
 
 function logHeaders() {
-  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
+  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.buyoutGroup, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
 }
 
 function orderedLogHeaders() {
@@ -3156,6 +3193,7 @@ function orderedLogHeaders() {
 function columnOptions(header) {
   if (header === FIELD.provider) return cleanSupplierList(state.adminLists.suppliers || []);
   if (header === FIELD.status) return state.adminLists.statuses;
+  if (header === FIELD.buyoutGroup) return buyoutGroupsForProject().map((group) => group.name);
   return [...new Set(state.rows.map((row) => clean(displayValue(row, header))).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b));
 }
@@ -3929,6 +3967,7 @@ function bindLogFieldTabbing() {
     if (control.isContentEditable) return;
     if (control.matches("[data-provider-row]")) return;
     if (control.matches("[data-category-row]")) return;
+    if (control.matches("[data-buyout-group-row]")) return;
     control.addEventListener("keydown", (event) => {
       if (moveLogFieldWithArrow(event, control.dataset.logFieldRow, control.dataset.logFieldColumn)) return;
       if (event.key === "Tab") {
@@ -4149,6 +4188,46 @@ function bindCategoryInputs() {
   });
 }
 
+function saveBuyoutGroupInput(input) {
+  if (!canEditSharedData()) return false;
+  const row = state.rows.find((candidate) => rowKey(candidate) === input.dataset.buyoutGroupRow);
+  if (!row) return false;
+  const typed = clean(input.value);
+  const existing = buyoutGroupByName(typed);
+  const value = existing?.name || typed;
+  if (clean(row[FIELD.buyoutGroup]) === value) return true;
+  const saved = saveCellEdit(row, FIELD.buyoutGroup, value);
+  if (!saved) {
+    input.value = editableValue(row, FIELD.buyoutGroup);
+    return false;
+  }
+  input.value = editableValue(row, FIELD.buyoutGroup);
+  state.filtered = state.rows.filter(matchesFilters);
+  renderColumnMenu();
+  renderPurchasing();
+  renderLog();
+  return true;
+}
+
+function bindBuyoutGroupInputs() {
+  els.logBody.querySelectorAll("[data-buyout-group-row]").forEach((input) => {
+    input.addEventListener("change", () => saveBuyoutGroupInput(input));
+    input.addEventListener("keydown", (event) => {
+      if (!canEditSharedData()) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        input.blur();
+      }
+      if (event.key === "Tab") {
+        event.preventDefault();
+        const rowKeyValue = input.dataset.buyoutGroupRow;
+        saveBuyoutGroupInput(input);
+        focusAdjacentLogField(rowKeyValue, FIELD.buyoutGroup, event.shiftKey ? -1 : 1);
+      }
+    });
+  });
+}
+
 function bindLogCheckboxes() {
   els.logBody.querySelectorAll("[data-checkbox-row]").forEach((checkbox) => {
     checkbox.addEventListener("change", () => {
@@ -4335,6 +4414,21 @@ function renderCategoryCell(row, header = FIELD.category) {
       <input class="cell-input" list="${listId}" value="${escapeHtml(editableValue(row, header))}" data-category-row="${escapeHtml(key)}" data-log-field-row="${escapeHtml(key)}" data-log-field-column="${escapeHtml(header)}" autocomplete="off" ${disabled} />
       <datalist id="${listId}">
         ${options.map((category) => `<option value="${escapeHtml(category)}"></option>`).join("")}
+      </datalist>
+    </td>
+  `;
+}
+
+function renderBuyoutGroupCell(row, header = FIELD.buyoutGroup) {
+  const key = rowKey(row);
+  const listId = `buyout-group-options-${escapeHtml(key).replace(/[^a-z0-9_-]+/gi, "-")}`;
+  const disabled = canEditSharedData() ? "" : "disabled";
+  const options = uniqueSorted([clean(row[FIELD.buyoutGroup]), ...buyoutGroupsForProject().map((group) => group.name)]);
+  return `
+    <td data-cell-column="${escapeHtml(header)}" style="${columnStyle(header)}">
+      <input class="cell-input" list="${listId}" value="${escapeHtml(editableValue(row, header))}" data-buyout-group-row="${escapeHtml(key)}" data-log-field-row="${escapeHtml(key)}" data-log-field-column="${escapeHtml(header)}" autocomplete="off" ${disabled} />
+      <datalist id="${listId}">
+        ${options.map((group) => `<option value="${escapeHtml(group)}"></option>`).join("")}
       </datalist>
     </td>
   `;
@@ -4540,6 +4634,9 @@ function renderLogBody() {
         if (header === FIELD.category) {
           return renderCategoryCell(row, header);
         }
+        if (header === FIELD.buyoutGroup) {
+          return renderBuyoutGroupCell(row, header);
+        }
         if ([FIELD.isReleased, FIELD.critical, FIELD.delivered].includes(header)) {
           return `
             <td class="checkbox-cell" data-cell-column="${escapeHtml(header)}" style="${columnStyle(header)}">
@@ -4568,6 +4665,7 @@ function renderLogBody() {
   bindLogFieldTabbing();
   bindProviderInputs();
   bindCategoryInputs();
+  bindBuyoutGroupInputs();
   bindStatusSelects();
   bindLogCheckboxes();
   bindDeliveryButtons();
@@ -4658,7 +4756,7 @@ function bindRemoveButtons() {
 }
 
 function allTableHeaders() {
-  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
+  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.buyoutGroup, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
 }
 
 function saveColumnPrefs() {
@@ -5190,7 +5288,7 @@ function purchaseOrderReportLines(purchaseOrder) {
 }
 
 function finalizedPricingEditWarning() {
-  alert("This pricing request was finalized when its first PO was issued. Use a Change Order to add or deduct material.");
+  alert("This Buyout Group was finalized when its first PO was issued. Use a Change Order to add or deduct material.");
 }
 
 function pricingRequestItems(request = activePricingRequest()) {
@@ -5199,25 +5297,31 @@ function pricingRequestItems(request = activePricingRequest()) {
   return state.rows.filter((row) => keys.has(rowKey(row))).map((row) => ({ project: activeProject(), row }));
 }
 
-function savePricingRequestSelection() {
-  if (!requireSharedEditing()) return;
-  const rows = selectedBulkRows();
-  if (!rows.length) return alert("Select material-log items before saving a pricing request.");
-  const defaultName = `${activeProject().name} Pricing Request ${new Date().toLocaleDateString()}`;
-  const name = clean(prompt("Pricing request name:", defaultName));
-  if (!name) return;
-  const duplicateName = state.pricingRequests.some((request) => (
-    request.projectId === state.activeProjectId
-    && normalizeKey(request.name) === normalizeKey(name)
-  ));
-  if (duplicateName) return alert(`A pricing request named "${name}" already exists in ${activeProject().name}. Enter a different name.`);
+function buyoutGroupsForProject(projectId = state.activeProjectId) {
+  return state.pricingRequests
+    .filter((group) => group.projectId === projectId)
+    .sort((a, b) => clean(a.name).localeCompare(clean(b.name)));
+}
+
+function buyoutGroupByName(name, projectId = state.activeProjectId) {
+  const key = normalizeKey(name);
+  return buyoutGroupsForProject(projectId).find((group) => normalizeKey(group.name) === key) || null;
+}
+
+function createBuyoutGroupRecord(name, rowKeys = [], selectGroup = true) {
+  const groupName = clean(name);
+  if (!groupName) return null;
+  if (buyoutGroupByName(groupName)) {
+    alert(`A Buyout Group named "${groupName}" already exists in ${activeProject().name}. Enter a different name.`);
+    return null;
+  }
   const now = new Date().toISOString();
-  const request = {
+  const group = {
     id: `pricing-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
     projectId: state.activeProjectId,
-    name,
+    name: groupName,
     completedDate: els.reportPricingDate.value || now.slice(0, 10),
-    rowKeys: rows.map(rowKey),
+    rowKeys: [...new Set(rowKeys)],
     vendors: [],
     quotes: {},
     awards: {},
@@ -5225,17 +5329,65 @@ function savePricingRequestSelection() {
     updatedAt: now,
     createdBy: actorLabel(),
   };
-  state.pricingRequests.unshift(request);
-  state.activePricingRequestId = request.id;
+  state.pricingRequests.unshift(group);
+  if (selectGroup) state.activePricingRequestId = group.id;
+  return group;
+}
+
+function syncRowBuyoutGroup(row, rawName) {
+  const name = clean(rawName);
+  const key = rowKey(row);
+  let target = name ? buyoutGroupByName(name) : null;
+  if (name && !target) target = createBuyoutGroupRecord(name, [], false);
+  if (name && !target) return undefined;
+  if (target?.finalizedAt && !(target.rowKeys || []).includes(key)) {
+    alert(`The ${target.name} Buyout Group is finalized. Add this material through a Change Order instead.`);
+    return undefined;
+  }
+  const now = new Date().toISOString();
+  buyoutGroupsForProject().forEach((group) => {
+    if (group.finalizedAt) return;
+    const keys = new Set(group.rowKeys || []);
+    const wasIncluded = keys.has(key);
+    if (group.id === target?.id) keys.add(key);
+    else keys.delete(key);
+    if (wasIncluded === keys.has(key)) return;
+    group.rowKeys = [...keys];
+    group.updatedAt = now;
+  });
+  return target?.name || null;
+}
+
+function savePricingRequestSelection() {
+  if (!requireSharedEditing()) return;
+  const rows = selectedBulkRows();
+  if (!rows.length) return alert("Select material-log items before creating a Buyout Group from selected items.");
+  const defaultName = `${activeProject().name} Buyout Group ${new Date().toLocaleDateString()}`;
+  const name = clean(prompt("Buyout Group name:", defaultName));
+  if (!name) return;
+  const group = createBuyoutGroupRecord(name, rows.map(rowKey));
+  if (!group) return;
+  rows.forEach((row) => saveCellEdit(row, FIELD.buyoutGroup, group.name));
   queueSharedSave();
   renderPurchasing();
-  els.pricingSaveStatus.textContent = "Pricing request saved";
+  els.pricingSaveStatus.textContent = "Buyout Group created";
+}
+
+function createBuyoutGroupFromForm(event) {
+  event.preventDefault();
+  if (!requireSharedEditing()) return;
+  const group = createBuyoutGroupRecord(els.buyoutGroupInput.value);
+  if (!group) return;
+  els.buyoutGroupInput.value = "";
+  queueSharedSave();
+  renderPurchasing();
+  els.pricingSaveStatus.textContent = `${group.name} created`;
 }
 
 function addPricingVendor() {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
-  if (!request) return alert("Save the current material selection as a pricing request before adding vendors.");
+  if (!request) return alert("Create or select a Buyout Group before adding vendors.");
   if (pricingRequestIsFinalized(request)) return finalizedPricingEditWarning();
   const currentVendorId = selectedPricingVendor(request)?.id || "";
   const name = canonicalSupplierName(els.pricingVendorInput.value) || clean(els.pricingVendorInput.value);
@@ -5262,18 +5414,18 @@ function addPricingVendor() {
 function addSelectedItemsToPricingRequest() {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
-  if (!request) return alert("Open a saved pricing request first.");
+  if (!request) return alert("Select a Buyout Group first.");
   if (pricingRequestIsFinalized(request)) return finalizedPricingEditWarning();
   const selectedKeys = selectedBulkRows().map(rowKey);
   if (!selectedKeys.length) return alert("Select additional items in the Material Log first.");
   const existingKeys = new Set(request.rowKeys || []);
   const newKeys = selectedKeys.filter((key) => !existingKeys.has(key));
-  if (!newKeys.length) return alert("All selected material-log items are already in this pricing request.");
+  if (!newKeys.length) return alert("All selected material-log items are already in this Buyout Group.");
   request.rowKeys = [...request.rowKeys, ...newKeys];
   request.updatedAt = new Date().toISOString();
-  queueSharedSave();
+  selectedBulkRows().filter((row) => newKeys.includes(rowKey(row))).forEach((row) => saveCellEdit(row, FIELD.buyoutGroup, request.name));
   renderPurchasing();
-  els.pricingSaveStatus.textContent = `${newKeys.length} item${newKeys.length === 1 ? "" : "s"} added to the pricing request`;
+  els.pricingSaveStatus.textContent = `${newKeys.length} item${newKeys.length === 1 ? "" : "s"} added to the Buyout Group`;
 }
 
 function removeItemFromPricingRequest(rowKeyValue) {
@@ -5283,16 +5435,17 @@ function removeItemFromPricingRequest(rowKeyValue) {
   const row = state.rows.find((item) => rowKey(item) === rowKeyValue);
   if (!request || !request.rowKeys.includes(rowKeyValue)) return;
   const label = reportItemLabel(row || {});
-  if (!confirm(`Remove ${label} from this pricing request? The material-log item will not be deleted.`)) return;
+  if (!confirm(`Remove ${label} from this Buyout Group? The material-log item will not be deleted.`)) return;
   request.rowKeys = request.rowKeys.filter((key) => key !== rowKeyValue);
   if (request.awards) delete request.awards[rowKeyValue];
   Object.values(request.quotes || {}).forEach((vendorQuotes) => {
     if (vendorQuotes) delete vendorQuotes[rowKeyValue];
   });
   request.updatedAt = new Date().toISOString();
-  queueSharedSave();
+  if (row && normalizeKey(row[FIELD.buyoutGroup]) === normalizeKey(request.name)) saveCellEdit(row, FIELD.buyoutGroup, null);
+  else queueSharedSave();
   renderPurchasing();
-  els.pricingSaveStatus.textContent = `${label} removed from the pricing request`;
+  els.pricingSaveStatus.textContent = `${label} removed from the Buyout Group`;
 }
 
 function savePricingQuoteField(rowKeyValue, field, value, updateSummary = true, vendorId = "") {
@@ -5342,12 +5495,12 @@ function issueSelectedVendorPurchaseOrder() {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
   const vendor = selectedPricingVendor(request);
-  if (!request || !vendor) return alert("Open a saved pricing request and select a vendor first.");
-  if (selectedVendorPurchaseOrder(request, vendor)) return alert(`A PO has already been issued to ${vendor.name} from this pricing request.`);
+  if (!request || !vendor) return alert("Select a Buyout Group and vendor first.");
+  if (selectedVendorPurchaseOrder(request, vendor)) return alert(`A PO has already been issued to ${vendor.name} from this Buyout Group.`);
   const poNumber = clean(els.pricingPoNumber.value);
   if (!poNumber) return alert("Enter the PO number before selecting PO Issued.");
   const duplicatePo = pricingPurchaseOrders(request).some((purchaseOrder) => normalizeKey(purchaseOrder.poNumber) === normalizeKey(poNumber));
-  if (duplicatePo) return alert("That PO number is already used on this pricing request.");
+  if (duplicatePo) return alert("That PO number is already used in this Buyout Group.");
   const baselineItems = pricingRequestItems(request).filter(({ row }) => {
     const key = rowKey(row);
     const unitPrice = pricingQuote(request, vendor.id, key).unitPrice;
@@ -5369,7 +5522,7 @@ function issueSelectedVendorPurchaseOrder() {
   });
   if (!baselineItems.length) return alert(`No priced items are awarded to ${vendor.name}. Enter pricing and award items before issuing the PO.`);
   const total = baselineItems.reduce((sum, line) => sum + line.extended, 0);
-  if (!confirm(`Issue PO ${poNumber} to ${vendor.name} for ${formattedMoney(total)}? The original pricing request will be locked and later changes must be entered as Change Orders.`)) return;
+  if (!confirm(`Issue PO ${poNumber} to ${vendor.name} for ${formattedMoney(total)}? The Buyout Group will be locked and later changes must be entered as Change Orders.`)) return;
   const now = new Date().toISOString();
   request.purchaseOrders ||= [];
   request.purchaseOrders.push({
@@ -6006,10 +6159,22 @@ function renderPricingPurchaseOrderHistory(request = activePricingRequest()) {
   </table>`;
 }
 
+function renderBuyoutGroupManager() {
+  const groups = buyoutGroupsForProject();
+  els.buyoutGroupCount.textContent = `${groups.length} group${groups.length === 1 ? "" : "s"}`;
+  els.buyoutGroupList.innerHTML = groups.map((group) => `<button class="ghost-button ${group.id === state.activePricingRequestId ? "is-active" : ""}" type="button" data-open-buyout-group="${escapeHtml(group.id)}">${escapeHtml(group.name)} (${(group.rowKeys || []).length})${group.finalizedAt ? " - Finalized" : ""}</button>`).join("") || `<span class="meta">No Buyout Groups have been created for this project.</span>`;
+  els.buyoutGroupList.querySelectorAll("[data-open-buyout-group]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.activePricingRequestId = button.dataset.openBuyoutGroup;
+      renderPurchasing();
+    });
+  });
+}
+
 function renderPricingRequestControls() {
-  const requests = state.pricingRequests.filter((request) => request.projectId === state.activeProjectId);
+  const requests = buyoutGroupsForProject();
   const request = activePricingRequest();
-  els.pricingRequestSelect.innerHTML = `<option value="">Current Log Selection</option>${requests.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === request?.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}`;
+  els.pricingRequestSelect.innerHTML = `<option value="">Select Buyout Group</option>${requests.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === request?.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}`;
   const vendors = request?.vendors || [];
   const currentVendorId = vendors.some((vendor) => vendor.id === els.pricingVendorSelect.value) ? els.pricingVendorSelect.value : vendors[0]?.id || "";
   const vendorOptions = vendors.map((vendor) => `<option value="${escapeHtml(vendor.id)}">${escapeHtml(vendor.name)}</option>`).join("");
@@ -6035,10 +6200,10 @@ function renderPricingRequestControls() {
   els.printPricingPoDetail.disabled = !selectedPurchaseOrder;
   els.pricingPoStatus.textContent = selectedPurchaseOrder
     ? `PO ${selectedPurchaseOrder.poNumber} issued ${new Date(selectedPurchaseOrder.issuedAt).toLocaleDateString()}`
-    : finalized ? "Pricing request finalized" : "Issue a PO to lock the original request";
+    : finalized ? "Buyout Group finalized" : "Issue a PO to lock the Buyout Group";
   els.pricingSaveStatus.textContent = request
     ? `${request.rowKeys.length} items | ${vendors.length} vendor${vendors.length === 1 ? "" : "s"}${finalized ? ` | Finalized ${new Date(request.finalizedAt).toLocaleString()}` : ""}${request.appliedAt ? ` | Applied ${new Date(request.appliedAt).toLocaleString()}` : ""}`
-    : "Select rows in the Material Log, then save the current selection.";
+    : "Create or select a Buyout Group to begin purchasing.";
   renderPricingPurchaseOrderHistory(request);
 }
 
@@ -6137,9 +6302,9 @@ function renderVendorPricingReport() {
       <td>${escapeHtml(notesForExport(row[FIELD.notes]))}</td>
       ${comparisonCells}${bidCells}
       <td>${request ? `<select class="pricing-award-select" data-pricing-award ${canEditSharedData() && !finalized ? "" : "disabled"}><option value="">Not awarded</option>${awardOptions}</select>` : "Save request first"}</td>
-      <td>${request ? `<button class="icon-row-button danger" type="button" data-remove-pricing-item="${escapeHtml(key)}" aria-label="Remove ${escapeHtml(reportItemLabel(row))} from pricing request" title="Remove from pricing request" ${canEditSharedData() && !finalized ? "" : "disabled"}>×</button>` : ""}</td>
+      <td>${request ? `<button class="icon-row-button danger" type="button" data-remove-pricing-item="${escapeHtml(key)}" aria-label="Remove ${escapeHtml(reportItemLabel(row))} from Buyout Group" title="Remove from Buyout Group" ${canEditSharedData() && !finalized ? "" : "disabled"}>×</button>` : ""}</td>
     </tr>`;
-  }).join("") || `<tr><td colspan="${columnCount}" class="empty">Select material-log items to build a pricing request.</td></tr>`;
+  }).join("") || `<tr><td colspan="${columnCount}" class="empty">Assign material-log items to this Buyout Group.</td></tr>`;
   els.pricingReportBody.querySelectorAll("[data-pricing-row]").forEach((tableRow) => updatePricingComparisonRow(tableRow, request || { vendors: [] }));
   els.pricingReportBody.querySelectorAll("[data-pricing-unit-price]").forEach((input) => {
     const savePrice = (updateSummary) => {
@@ -6173,6 +6338,7 @@ function renderProviderReport() {
 
 function renderPurchasing() {
   if (!els.reportPricingDate.value) els.reportPricingDate.value = new Date().toISOString().slice(0, 10);
+  renderBuyoutGroupManager();
   renderPricingRequestControls();
   renderVendorPricingReport();
 }
@@ -6589,7 +6755,7 @@ function printVendorPricingRequest(mode = "pricing-request") {
   const request = activePricingRequest();
   const vendor = selectedPricingVendor(request);
   const isPoDetail = mode === "po-detail";
-  if (!request) return alert("Open a saved pricing request before printing this report.");
+  if (!request) return alert("Select a Buyout Group before printing this report.");
   if (isPoDetail && !vendor) return alert("Select the vendor whose PO Detail you want to print.");
   const purchaseOrder = isPoDetail ? selectedVendorPurchaseOrder(request, vendor) : null;
   if (isPoDetail && !purchaseOrder) return alert("Issue a PO to the selected vendor before printing a PO Detail report.");
@@ -6613,7 +6779,7 @@ function printVendorPricingRequest(mode = "pricing-request") {
         };
       });
   included.sort(comparePricingReportLines);
-  if (!included.length) return alert(isPoDetail ? "No materials remain on this PO." : "Add materials to the saved pricing request before printing it.");
+  if (!included.length) return alert(isPoDetail ? "No materials remain on this PO." : "Assign materials to the Buyout Group before printing it.");
   const reportTotal = isPoDetail ? included.reduce((total, row) => total + row.extended, 0) : null;
   const categories = [];
   const grouped = new Map();
@@ -7808,6 +7974,7 @@ async function init() {
   els.reportProvider.addEventListener("change", renderProviderReport);
   els.printProviderReport.addEventListener("click", printProviderReport);
   els.exportProviderReport.addEventListener("click", exportProviderReport);
+  els.buyoutGroupForm.addEventListener("submit", createBuyoutGroupFromForm);
   els.pricingRequestSelect.addEventListener("change", () => {
     state.activePricingRequestId = els.pricingRequestSelect.value;
     renderPurchasing();
