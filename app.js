@@ -259,6 +259,7 @@ const els = {
   pricingPoNumber: document.querySelector("#pricingPoNumber"),
   issuePricingPo: document.querySelector("#issuePricingPoButton"),
   createPricingChangeOrder: document.querySelector("#createPricingChangeOrderButton"),
+  printPricingPoDetail: document.querySelector("#printPricingPoDetailButton"),
   pricingPoStatus: document.querySelector("#pricingPoStatus"),
   pricingPoHistory: document.querySelector("#pricingPoHistory"),
   takeoffProject: document.querySelector("#takeoffProjectSelect"),
@@ -6038,6 +6039,7 @@ function renderPricingRequestControls() {
   els.pricingPoNumber.value = selectedPurchaseOrder?.poNumber || "";
   els.issuePricingPo.disabled = !request || !selectedVendor || Boolean(selectedPurchaseOrder) || !canEditSharedData();
   els.createPricingChangeOrder.disabled = !selectedPurchaseOrder || !canEditSharedData();
+  els.printPricingPoDetail.disabled = !selectedPurchaseOrder;
   els.pricingPoStatus.textContent = selectedPurchaseOrder
     ? `PO ${selectedPurchaseOrder.poNumber} issued ${new Date(selectedPurchaseOrder.issuedAt).toLocaleDateString()}`
     : finalized ? "Pricing request finalized" : "Issue a PO to lock the original request";
@@ -6123,6 +6125,7 @@ function renderVendorPricingReport() {
 function renderProviderReport() {
   if (!els.reportProject || !els.reportProvider || !els.reportType) return;
   const isVendorPricing = els.reportType.value === "vendor-pricing";
+  els.printProviderReport.textContent = isVendorPricing ? "Print Blank Pricing Request" : "Print Report";
   els.reportGroupControl.hidden = els.reportType.value !== "material-summary";
   els.reportPricingDateControl.hidden = !isVendorPricing;
   els.reportProviderControl.hidden = isVendorPricing;
@@ -6552,40 +6555,36 @@ function takeoffDisplayDate(value) {
   return Number.isNaN(date.getTime()) ? clean(value) : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
-function printVendorPricingRequest() {
+function printVendorPricingRequest(mode = "pricing-request") {
   const project = activeProject();
   const request = activePricingRequest();
   const vendor = selectedPricingVendor(request);
-  if (!request) return alert("Open a saved pricing request before printing an awarded-vendor report.");
-  if (!vendor) return alert("Select a quote vendor before printing this report.");
-  const purchaseOrder = selectedVendorPurchaseOrder(request, vendor);
-  const reportName = purchaseOrder ? "PO Detail" : "Vendor Pricing Request";
+  const isPoDetail = mode === "po-detail";
+  if (!request) return alert("Open a saved pricing request before printing this report.");
+  if (isPoDetail && !vendor) return alert("Select the vendor whose PO Detail you want to print.");
+  const purchaseOrder = isPoDetail ? selectedVendorPurchaseOrder(request, vendor) : null;
+  if (isPoDetail && !purchaseOrder) return alert("Issue a PO to the selected vendor before printing a PO Detail report.");
+  const reportName = isPoDetail ? "PO Detail" : "Vendor Pricing Request";
   const poIssuedDate = purchaseOrder?.issuedAt
     ? new Date(purchaseOrder.issuedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
     : "";
   const logoUrl = new URL("./neem-logo.jpg", location.href).href;
-  const included = purchaseOrder
+  const included = isPoDetail
     ? purchaseOrderReportLines(purchaseOrder)
     : pricingRequestItems(request)
-      .filter(({ row }) => {
-        const key = rowKey(row);
-        const unitPrice = pricingQuote(request, vendor.id, key).unitPrice;
-        return request.awards?.[key] === vendor.id && unitPrice !== "" && unitPrice !== undefined && Number.isFinite(Number(unitPrice));
-      })
       .map(({ row }) => {
-        const unitPrice = pricingQuote(request, vendor.id, rowKey(row)).unitPrice;
         return {
           category: clean(row[FIELD.category]) || "REVIEW / OTHER",
           description: reportItemLabel(row),
           quantity: row[FIELD.quantity] ?? "",
           unit: clean(row[FIELD.units]),
           notes: notesForExport(row[FIELD.notes]),
-          unitPrice,
-          extended: (numeric(row[FIELD.quantity]) || 0) * Number(unitPrice),
+          unitPrice: "",
+          extended: "",
         };
       });
-  if (!included.length) return alert(`No priced items are awarded to ${vendor.name}. Enter pricing and award items to this vendor before printing.`);
-  const reportTotal = included.reduce((total, row) => total + row.extended, 0);
+  if (!included.length) return alert(isPoDetail ? "No materials remain on this PO." : "Add materials to the saved pricing request before printing it.");
+  const reportTotal = isPoDetail ? included.reduce((total, row) => total + row.extended, 0) : null;
   const categories = [];
   const grouped = new Map();
   included.forEach((row) => {
@@ -6628,7 +6627,7 @@ function printVendorPricingRequest() {
   </style></head><body>
     <header><div><p>${escapeHtml(project?.name || "Project")}</p><p>NORTHEAST EARTH MECHANICS, LLC</p></div><img src="${escapeHtml(logoUrl)}" alt="Northeast Earth Mechanics, LLC"><div class="header-right">${vendor ? `<p>VENDOR: ${escapeHtml(vendor.name)}</p>` : ""}${purchaseOrder ? `<p>PO NUMBER: ${escapeHtml(purchaseOrder.poNumber)}</p><p>PO ISSUED: ${escapeHtml(poIssuedDate)}</p><p>ORIGINAL PO: ${escapeHtml(formattedMoney(purchaseOrderOriginalTotal(purchaseOrder)))}</p><p>CHANGE ORDERS: ${escapeHtml(formattedMoney(purchaseOrderChangeTotal(purchaseOrder)))}</p>` : `<p>TAKEOFF COMPLETED: ${escapeHtml(takeoffDisplayDate(request?.completedDate || els.reportPricingDate.value))}</p>`}</div></header>
     ${tables}
-    <table class="report-total"><tr><th>${purchaseOrder ? "CURRENT COMMITMENT" : "TOTAL"}</th><td>${escapeHtml(formattedMoney(reportTotal))}</td></tr></table>
+    <table class="report-total"><tr><th>${isPoDetail ? "CURRENT COMMITMENT" : "TOTAL"}</th><td>${isPoDetail ? escapeHtml(formattedMoney(reportTotal)) : ""}</td></tr></table>
     <script>window.addEventListener("load",()=>{window.focus();window.print();});<\/script>
   </body></html>`);
   printWindow.document.close();
@@ -7793,6 +7792,7 @@ async function init() {
   els.applyPricingAwards.addEventListener("click", applyPricingAwardsToLog);
   els.issuePricingPo.addEventListener("click", issueSelectedVendorPurchaseOrder);
   els.createPricingChangeOrder.addEventListener("click", openPricingChangeOrderDialog);
+  els.printPricingPoDetail.addEventListener("click", () => printVendorPricingRequest("po-detail"));
   els.pricingChangeOrderForm.addEventListener("submit", savePricingChangeOrder);
   els.pricingChangeOrderClose.addEventListener("click", () => els.pricingChangeOrderDialog.close());
   els.pricingChangeOrderCancel.addEventListener("click", () => els.pricingChangeOrderDialog.close());
