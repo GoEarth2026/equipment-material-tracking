@@ -5168,6 +5168,11 @@ function purchaseOrderCurrentLines(purchaseOrder) {
   return [...lines.values()];
 }
 
+function comparePricingReportLines(a, b) {
+  return clean(a.category).localeCompare(clean(b.category))
+    || clean(a.description).localeCompare(clean(b.description));
+}
+
 function purchaseOrderReportLines(purchaseOrder) {
   return purchaseOrderCurrentLines(purchaseOrder)
     .filter((line) => line.quantity !== 0 || line.committedAmount !== 0)
@@ -5180,7 +5185,8 @@ function purchaseOrderReportLines(purchaseOrder) {
       notes: line.notes,
       unitPrice: line.quantity ? line.committedAmount / line.quantity : line.unitPrice,
       extended: line.committedAmount,
-    }));
+    }))
+    .sort(comparePricingReportLines);
 }
 
 function finalizedPricingEditWarning() {
@@ -6037,8 +6043,7 @@ function renderPricingRequestControls() {
 }
 
 function renderIssuedPurchaseOrderList(purchaseOrder) {
-  const lines = purchaseOrderReportLines(purchaseOrder)
-    .sort((a, b) => clean(a.category).localeCompare(clean(b.category)) || clean(a.description).localeCompare(clean(b.description)));
+  const lines = purchaseOrderReportLines(purchaseOrder);
   const originalTotal = purchaseOrderOriginalTotal(purchaseOrder);
   const changeTotal = purchaseOrderChangeTotal(purchaseOrder);
   els.pricingReportSummary.innerHTML = [
@@ -6607,6 +6612,7 @@ function printVendorPricingRequest(mode = "pricing-request") {
           extended: "",
         };
       });
+  included.sort(comparePricingReportLines);
   if (!included.length) return alert(isPoDetail ? "No materials remain on this PO." : "Add materials to the saved pricing request before printing it.");
   const reportTotal = isPoDetail ? included.reduce((total, row) => total + row.extended, 0) : null;
   const categories = [];
