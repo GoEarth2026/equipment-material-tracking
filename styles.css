@@ -88,6 +88,10 @@ select {
   text-transform: uppercase;
 }
 
+.delivery-dialog-grid label[hidden] {
+  display: none;
+}
+
 .delivery-dialog-grid input,
 .delivery-dialog-grid select,
 .delivery-dialog-grid textarea {
