@@ -14,6 +14,7 @@ const FIELD = {
   qtyDelivered: "QTY. DELIVERED",
   spec: "SPECIFICATION SECTION",
   provider: "PROVIDED BY:",
+  neemResponsibleParty: "NEEM RESPONSIBLE PARTY",
   buyoutGroup: "BUYOUT GROUPS",
   poNumber: "PO #",
   area: "AREA / BUILDING",
@@ -132,6 +133,7 @@ const AUTOCOMPLETE_FILTERS = new Set([
   FIELD.endConnection,
   FIELD.spec,
   FIELD.provider,
+  FIELD.neemResponsibleParty,
   FIELD.buyoutGroup,
   FIELD.area,
   FIELD.room,
@@ -3420,7 +3422,7 @@ function dateConflict(row, header) {
 }
 
 function logHeaders() {
-  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.buyoutGroup, FIELD.poNumber, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
+  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.neemResponsibleParty, FIELD.buyoutGroup, FIELD.poNumber, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
 }
 
 function orderedLogHeaders() {
@@ -3431,7 +3433,11 @@ function orderedLogHeaders() {
     const buyoutIndex = ordered.indexOf(FIELD.buyoutGroup);
     ordered.splice(buyoutIndex === -1 ? ordered.length : buyoutIndex + 1, 0, FIELD.poNumber);
   }
-  const complete = [...ordered, ...missing.filter((header) => header !== FIELD.poNumber)];
+  if (missing.includes(FIELD.neemResponsibleParty)) {
+    const providerIndex = ordered.indexOf(FIELD.provider);
+    ordered.splice(providerIndex === -1 ? ordered.length : providerIndex + 1, 0, FIELD.neemResponsibleParty);
+  }
+  const complete = [...ordered, ...missing.filter((header) => ![FIELD.poNumber, FIELD.neemResponsibleParty].includes(header))];
   return [FIELD.item, ...complete.filter((header) => header !== FIELD.item)];
 }
 
@@ -5113,7 +5119,7 @@ function bindRemoveButtons() {
 }
 
 function allTableHeaders() {
-  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.buyoutGroup, FIELD.poNumber, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
+  return [FIELD.drawing, FIELD.tag, FIELD.pipeCategory, FIELD.category, FIELD.type, FIELD.endConnection, FIELD.item, FIELD.quantity, FIELD.units, FIELD.unitPricePo, FIELD.qtyDelivered, FIELD.spec, FIELD.provider, FIELD.neemResponsibleParty, FIELD.buyoutGroup, FIELD.poNumber, FIELD.area, FIELD.room, FIELD.system, FIELD.submittal, FIELD.dateSubmitted, FIELD.submittalFiles, FIELD.submittalReviewExpected, FIELD.submittalReturnExpected, FIELD.submittalReturnActual, FIELD.submittalReviewActual, FIELD.status, FIELD.scheduledRelease, FIELD.isReleased, FIELD.released, FIELD.lead, FIELD.delivery, FIELD.required, FIELD.critical, FIELD.delivered, FIELD.deliveries, FIELD.stored, FIELD.remaining, FIELD.importNotes, FIELD.notes];
 }
 
 function saveColumnPrefs() {
