@@ -5177,12 +5177,39 @@ function usesKeeneSubmittalBackfill(project) {
   return /KEENE|MARTEL/.test(normalizeKey(project?.name));
 }
 
+function canonicalSubmittalNumber(value) {
+  return normalizeKey(value).replace(/[–—]/g, "-").replace(/\s*-\s*/g, "-");
+}
+
+function savedRecordMatchesSubmittal(record, number) {
+  const key = canonicalSubmittalNumber(number);
+  if (!key) return false;
+  return canonicalSubmittalNumber(record.number) === key
+    || canonicalSubmittalNumber(record.fileName).includes(key);
+}
+
+function submittalTitleFromAttachedFiles(rows, number) {
+  const numberPattern = clean(number).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const candidate = rows.flatMap((row) => submittalFiles(row[FIELD.submittalFiles]))
+    .map((file) => clean(file.name))
+    .find((name) => canonicalSubmittalNumber(name).includes(canonicalSubmittalNumber(number)));
+  if (!candidate) return "";
+  return candidate
+    .replace(/\.[a-z0-9]{2,5}$/i, "")
+    .replace(/[–—]/g, "-")
+    .replace(new RegExp(`^\\s*${numberPattern}\\s*[-_:]?\\s*`, "i"), "")
+    .replace(/\s*\((?:submitted|approved|returned|resubmitted|revised)\)\s*$/i, "")
+    .trim();
+}
+
 function submittalParentRecordsForProject(project) {
   if (!usesKeeneSubmittalBackfill(project)) {
     return state.submittals.filter((record) => record.projectId === project.id);
   }
   const grouped = new Map();
-  loadRowsForProject(project).forEach((row) => {
+  const projectRows = loadRowsForProject(project);
+  const projectRowsByKey = new Map(projectRows.map((row) => [rowKey(row), row]));
+  projectRows.forEach((row) => {
     const number = clean(row[FIELD.submittal]);
     if (!number) return;
     const key = normalizeKey(number);
@@ -5207,18 +5234,22 @@ function submittalParentRecordsForProject(project) {
       parent.createdAt = String(submittedSerial);
     }
   });
-  const savedByNumber = new Map(
-    state.submittals
-      .filter((record) => record.projectId === project.id && clean(record.number))
-      .sort((a, b) => clean(a.createdAt).localeCompare(clean(b.createdAt)))
-      .map((record) => [normalizeKey(record.number), record]),
-  );
+  const savedRecords = state.submittals
+    .filter((record) => record.projectId === project.id)
+    .sort((a, b) => clean(b.createdAt).localeCompare(clean(a.createdAt)));
   return [...grouped.values()].map((backfillRecord) => {
-    const savedRecord = savedByNumber.get(normalizeKey(backfillRecord.number));
-    if (!savedRecord) return backfillRecord;
+    const attachedTitle = submittalTitleFromAttachedFiles(
+      (backfillRecord.rowKeys || []).map((key) => projectRowsByKey.get(key)).filter(Boolean),
+      backfillRecord.number,
+    );
+    const recordWithLegacyTitle = attachedTitle ? { ...backfillRecord, description: attachedTitle } : backfillRecord;
+    const savedRecord = savedRecords.find((record) => savedRecordMatchesSubmittal(record, backfillRecord.number));
+    if (!savedRecord) return recordWithLegacyTitle;
     return {
-      ...backfillRecord,
+      ...recordWithLegacyTitle,
       ...savedRecord,
+      number: backfillRecord.number,
+      description: clean(savedRecord.title || savedRecord.description) || attachedTitle || backfillRecord.description,
       rowKeys: [...new Set([...(backfillRecord.rowKeys || []), ...(savedRecord.rowKeys || [])])],
       source: savedRecord.source || "saved-submittal",
     };
