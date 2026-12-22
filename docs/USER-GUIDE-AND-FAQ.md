@@ -122,7 +122,7 @@ Set the desired filters, sorting, visible columns, and column order, then select
 3. Drag column names into the desired order.
 4. Select **Done**.
 
-Columns can also be resized in the log. Direct drag-to-move remains available but requires a deliberate drag to reduce accidental movement.
+Columns can also be resized in the log. Direct drag-to-move remains available but requires a deliberate drag to reduce accidental movement. Actions and Item Description are pinned on the left so the item remains identifiable while scrolling horizontally.
 
 ### User-selected color coding
 

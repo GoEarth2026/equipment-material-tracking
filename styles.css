@@ -548,6 +548,20 @@ textarea:disabled {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
+.column-option.is-pinned-column {
+  border-color: #efc18f;
+  background: #fff7f0;
+}
+
+.column-option.is-pinned-column .column-list-drag-handle {
+  cursor: default;
+}
+
+.column-option.is-pinned-column .column-list-grip {
+  color: var(--accent);
+  font-size: 9px;
+}
+
 .column-visibility-control {
   display: grid;
   place-items: center;
@@ -1052,6 +1066,16 @@ th {
   grid-row: 1 / span 2;
 }
 
+.column-pin-indicator {
+  align-self: start;
+  color: #f3a66f;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding-top: 3px;
+  grid-row: 1 / span 2;
+}
+
 .column-resize-handle {
   position: absolute;
   top: 0;
@@ -1385,6 +1409,33 @@ th {
   color: #ffffff;
   font-size: 12px;
   text-transform: uppercase;
+}
+
+.action-header {
+  left: 0;
+  z-index: 8;
+  box-shadow: 2px 0 0 rgba(255, 255, 255, 0.14);
+}
+
+.pinned-item-header {
+  left: 148px;
+  z-index: 7;
+  box-shadow: 3px 0 0 var(--accent), 8px 0 12px rgba(20, 20, 20, 0.16);
+}
+
+.action-cell {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+  box-shadow: 2px 0 0 var(--line);
+}
+
+td[data-cell-column="ITEM DESCRIPTION"] {
+  position: sticky;
+  left: 148px;
+  z-index: 4;
+  background: #fff;
+  box-shadow: 3px 0 0 var(--accent), 8px 0 12px rgba(20, 20, 20, 0.08);
 }
 
 tbody tr:nth-child(even) td:not(.date-conflict) {

@@ -3226,7 +3226,8 @@ function orderedLogHeaders() {
     const buyoutIndex = ordered.indexOf(FIELD.buyoutGroup);
     ordered.splice(buyoutIndex === -1 ? ordered.length : buyoutIndex + 1, 0, FIELD.poNumber);
   }
-  return [...ordered, ...missing.filter((header) => header !== FIELD.poNumber)];
+  const complete = [...ordered, ...missing.filter((header) => header !== FIELD.poNumber)];
+  return [FIELD.item, ...complete.filter((header) => header !== FIELD.item)];
 }
 
 function columnOptions(header) {
@@ -3242,7 +3243,7 @@ function listIdForColumn(header) {
 }
 
 function visibleLogHeaders() {
-  return orderedLogHeaders().filter((header) => !state.hiddenColumns.has(header));
+  return orderedLogHeaders().filter((header) => header === FIELD.item || !state.hiddenColumns.has(header));
 }
 
 function columnWidth(header) {
@@ -3490,7 +3491,7 @@ function closeColumnsDialog() {
 }
 
 function moveColumn(sourceHeader, targetHeader) {
-  if (!sourceHeader || !targetHeader || sourceHeader === targetHeader) return;
+  if (!sourceHeader || !targetHeader || sourceHeader === targetHeader || sourceHeader === FIELD.item || targetHeader === FIELD.item) return;
   const headers = orderedLogHeaders();
   const sourceIndex = headers.indexOf(sourceHeader);
   const targetIndex = headers.indexOf(targetHeader);
@@ -3505,6 +3506,7 @@ function moveColumn(sourceHeader, targetHeader) {
 }
 
 function moveColumnByStep(header, direction) {
+  if (header === FIELD.item) return;
   const headers = orderedLogHeaders();
   const index = headers.indexOf(header);
   const nextIndex = index + direction;
@@ -3519,7 +3521,7 @@ function moveColumnByStep(header, direction) {
 
 function moveColumnBefore(sourceHeader, targetHeader) {
   if (!sourceHeader) return;
-  if (sourceHeader === targetHeader) return;
+  if (sourceHeader === targetHeader || sourceHeader === FIELD.item || targetHeader === FIELD.item) return;
   const headers = orderedLogHeaders();
   const sourceIndex = headers.indexOf(sourceHeader);
   if (sourceIndex === -1) return;
@@ -3538,7 +3540,7 @@ function moveColumnBefore(sourceHeader, targetHeader) {
 }
 
 function moveColumnToDropPosition(sourceHeader, targetHeader, placeAfter) {
-  if (!sourceHeader || !targetHeader || sourceHeader === targetHeader) return;
+  if (!sourceHeader || !targetHeader || sourceHeader === targetHeader || sourceHeader === FIELD.item || targetHeader === FIELD.item) return;
   const headers = orderedLogHeaders();
   const sourceIndex = headers.indexOf(sourceHeader);
   if (sourceIndex === -1) return;
@@ -3695,9 +3697,9 @@ function renderLogHead() {
       `;
     }
     return `
-      <th class="resizable-header" data-header-column="${escapeHtml(header)}" style="${columnStyle(header)}">
+      <th class="resizable-header ${header === FIELD.item ? "pinned-item-header" : ""}" data-header-column="${escapeHtml(header)}" style="${columnStyle(header)}">
         <div class="th-control">
-          <span class="column-drag-handle" draggable="true" data-drag-column="${escapeHtml(header)}" title="Drag to move column" aria-label="Drag to move ${escapeHtml(header)} column">::</span>
+          ${header === FIELD.item ? `<span class="column-pin-indicator" title="Pinned column" aria-label="Pinned column">PIN</span>` : `<span class="column-drag-handle" draggable="true" data-drag-column="${escapeHtml(header)}" title="Drag to move column" aria-label="Drag to move ${escapeHtml(header)} column">::</span>`}
           <button class="sort-button" type="button" data-sort-column="${escapeHtml(header)}">
             <span>${escapeHtml(header)}</span>
             <span class="sort-indicator">${indicator}</span>
@@ -4900,12 +4902,12 @@ function resetColumnLayout() {
 function renderColumnMenu() {
   const headers = orderedLogHeaders();
   els.columnMenu.innerHTML = headers.map((header) => `
-    <div class="column-option" data-column-list-item="${escapeHtml(header)}">
+    <div class="column-option ${header === FIELD.item ? "is-pinned-column" : ""}" data-column-list-item="${escapeHtml(header)}">
       <label class="column-visibility-control" title="Show or hide ${escapeHtml(header)}">
-        <input type="checkbox" value="${escapeHtml(header)}" aria-label="Show ${escapeHtml(header)}" ${state.hiddenColumns.has(header) ? "" : "checked"} />
+        <input type="checkbox" value="${escapeHtml(header)}" aria-label="Show ${escapeHtml(header)}" ${header === FIELD.item || !state.hiddenColumns.has(header) ? "checked" : ""} ${header === FIELD.item ? "disabled" : ""} />
       </label>
-      <div class="column-list-drag-handle" draggable="true" data-column-list-drag="${escapeHtml(header)}" title="Drag to reorder ${escapeHtml(header)}">
-        <span class="column-list-grip" aria-hidden="true">::</span>
+      <div class="column-list-drag-handle" draggable="${header === FIELD.item ? "false" : "true"}" ${header === FIELD.item ? "" : `data-column-list-drag="${escapeHtml(header)}"`} title="${header === FIELD.item ? "Pinned column" : `Drag to reorder ${escapeHtml(header)}`}">
+        <span class="column-list-grip" aria-hidden="true">${header === FIELD.item ? "PIN" : "::"}</span>
         <strong>${escapeHtml(header)}</strong>
       </div>
     </div>
