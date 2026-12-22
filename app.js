@@ -7864,7 +7864,7 @@ function updateAutomaticSubmittalNumber() {
 function submittalPackageFileName() {
   const number = clean(els.submittalNumber.value) || "Unnumbered";
   const parts = specificationParts(els.submittalSpec.value);
-  const description = clean(parts.title || els.submittalDescription.value.split(";")[0] || "Submittal");
+  const description = clean(els.submittalDescription.value || parts.title || "Submittal");
   const safeDescription = description
     .replace(/[\\/:*?"<>|]+/g, " ")
     .replace(/\s+/g, " ")
