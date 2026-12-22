@@ -4637,12 +4637,13 @@ function groupedLogEntries(rows) {
   return entries;
 }
 
-function submittalParentCell(group, header) {
+function submittalParentCell(group, header, record = null) {
   const specificationValue = group.rows.map((row) => clean(row[FIELD.spec])).find(Boolean) || "";
   const specification = specificationParts(specificationValue);
+  const submittalTitle = clean(record?.title || record?.description);
   const submitted = group.rows.map((row) => reportNumeric(row[FIELD.dateSubmitted])).filter((value) => value !== null);
   const approved = group.rows.map((row) => reportNumeric(row[FIELD.submittalReturnActual])).filter((value) => value !== null);
-  if (header === FIELD.item) return `Submittal ${group.number}${specification.title ? ` - ${specification.title}` : ""}`;
+  if (header === FIELD.item) return submittalTitle || `Submittal ${group.number}${specification.title ? ` - ${specification.title}` : ""}`;
   if (header === FIELD.spec) return specificationValue;
   if (header === FIELD.submittal) return group.number;
   if (header === FIELD.dateSubmitted) return submitted.length ? excelDate(Math.max(...submitted)) : "";
@@ -4651,14 +4652,15 @@ function submittalParentCell(group, header) {
   return "";
 }
 
-function submittalParentDetailId(group) {
+function submittalRecordForGroup(group) {
   return submittalParentRecordsForProject(activeProject())
-    .find((record) => normalizeKey(record.number) === group.key)?.id || "";
+    .find((record) => normalizeKey(record.number) === group.key) || null;
 }
 
 function renderSubmittalParentRow(group, headers) {
   const expanded = state.expandedSubmittalParents.has(group.parentId);
-  const detailId = submittalParentDetailId(group);
+  const record = submittalRecordForGroup(group);
+  const detailId = record?.id || "";
   const colorClass = materialLogGroupColorClass(group.rows);
   return `
     <tr class="submittal-log-parent-row ${colorClass}" data-submittal-group="${escapeHtml(group.parentId)}">
@@ -4667,7 +4669,7 @@ function renderSubmittalParentRow(group, headers) {
         ${detailId ? `<button class="icon-row-button view-row-button" type="button" data-view-submittal-parent="${escapeHtml(detailId)}" aria-label="View submittal details" title="View submittal details">i</button>` : ""}
         <span class="submittal-child-count">${group.rows.length} item${group.rows.length === 1 ? "" : "s"}</span>
       </td>
-      ${headers.map((header) => `<td class="submittal-parent-cell" data-cell-column="${escapeHtml(header)}" style="${columnStyle(header)}">${escapeHtml(submittalParentCell(group, header))}</td>`).join("")}
+      ${headers.map((header) => `<td class="submittal-parent-cell" data-cell-column="${escapeHtml(header)}" style="${columnStyle(header)}">${escapeHtml(submittalParentCell(group, header, record))}</td>`).join("")}
     </tr>
   `;
 }
@@ -5181,7 +5183,22 @@ function submittalParentRecordsForProject(project) {
       parent.createdAt = String(submittedSerial);
     }
   });
-  return [...grouped.values()];
+  const savedByNumber = new Map(
+    state.submittals
+      .filter((record) => record.projectId === project.id && clean(record.number))
+      .sort((a, b) => clean(a.createdAt).localeCompare(clean(b.createdAt)))
+      .map((record) => [normalizeKey(record.number), record]),
+  );
+  return [...grouped.values()].map((backfillRecord) => {
+    const savedRecord = savedByNumber.get(normalizeKey(backfillRecord.number));
+    if (!savedRecord) return backfillRecord;
+    return {
+      ...backfillRecord,
+      ...savedRecord,
+      rowKeys: [...new Set([...(backfillRecord.rowKeys || []), ...(savedRecord.rowKeys || [])])],
+      source: savedRecord.source || "saved-submittal",
+    };
+  });
 }
 
 function selectedReportProjects() {
