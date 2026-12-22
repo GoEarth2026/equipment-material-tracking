@@ -4908,10 +4908,16 @@ function renderSubmittalParentRow(group, headers) {
   `;
 }
 
+function submittalStatusIndicatesSubmitted(value) {
+  const status = normalizeKey(value);
+  if (!status) return false;
+  if (["NOT SUBMITTED", "UNSUBMITTED", "PENDING SUBMITTAL", "TO BE SUBMITTED", "NOT REQUIRED"].some((term) => status.includes(term))) return false;
+  return ["SUBMIT", "REVIEW", "APPROV", "ACCEPT", "RETURN"].some((term) => status.includes(term));
+}
+
 function materialItemIsSubmitted(row) {
   if (reportNumeric(row[FIELD.dateSubmitted]) !== null || clean(row[FIELD.submittal])) return true;
-  const status = normalizeKey(row[FIELD.status]);
-  return ["SUBMIT", "REVIEW", "APPROV", "ACCEPT", "RETURN"].some((term) => status.includes(term));
+  return submittalStatusIndicatesSubmitted(row[FIELD.status]);
 }
 
 function materialItemIsApproved(row) {
@@ -5565,8 +5571,7 @@ function requiredOnsiteStatus(row) {
 
 function itemHasBeenSubmitted(project, row) {
   if (reportNumeric(row[FIELD.dateSubmitted]) !== null || clean(row[FIELD.submittal])) return true;
-  const status = normalizeKey(row[FIELD.status]);
-  if (["SUBMIT", "REVIEW", "APPROV", "ACCEPT", "RETURN"].some((term) => status.includes(term))) return true;
+  if (submittalStatusIndicatesSubmitted(row[FIELD.status])) return true;
   const key = rowKey(row);
   return state.submittals.some((record) => (
     record.projectId === project.id
