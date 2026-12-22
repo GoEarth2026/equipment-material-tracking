@@ -49,6 +49,8 @@ Displays each active project and key counts, including total items, overdue item
 
 The primary working table for project materials and equipment. It supports editing, filtering, sorting, column management, bulk changes, notes, deliveries, attachments, printing, and Excel export.
 
+The log separates Items Not Submitted at the top from Submitted Items below. Each section keeps the selected sort order, and section headers repeat when a section continues onto another page.
+
 ### Procurement
 
 Provides a status-oriented view of materials requiring procurement attention.

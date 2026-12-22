@@ -3324,7 +3324,10 @@ function getLogRows() {
     });
   }
 
-  return rows;
+  return [
+    ...rows.filter((row) => !materialItemIsSubmitted(row)),
+    ...rows.filter((row) => materialItemIsSubmitted(row)),
+  ];
 }
 
 function logPageDetails() {
@@ -4637,6 +4640,26 @@ function groupedLogEntries(rows) {
   return entries;
 }
 
+function sectionedLogEntries(pageRows, allRows) {
+  const sections = [
+    { key: "unsubmitted", label: "ITEMS NOT SUBMITTED", matches: (row) => !materialItemIsSubmitted(row) },
+    { key: "submitted", label: "SUBMITTED ITEMS", matches: materialItemIsSubmitted },
+  ];
+  return sections.flatMap((section) => {
+    const rows = pageRows.filter(section.matches);
+    if (!rows.length) return [];
+    return [
+      {
+        type: "section",
+        key: section.key,
+        label: section.label,
+        count: allRows.filter(section.matches).length,
+      },
+      ...groupedLogEntries(rows),
+    ];
+  });
+}
+
 function submittalParentCell(group, header, record = null) {
   const specificationValue = group.rows.map((row) => clean(row[FIELD.spec])).find(Boolean) || "";
   const specification = specificationParts(specificationValue);
@@ -4721,13 +4744,14 @@ function materialLogGroupColorClass(rows) {
 
 function renderLogBody() {
   const headers = visibleLogHeaders();
-  const rows = getPagedLogRows();
-  const entries = groupedLogEntries(rows);
+  const { rows, pageRows } = logPageDetails();
+  const entries = sectionedLogEntries(pageRows, rows);
   const editingEnabled = canEditSharedData();
   const disabled = editingEnabled ? "" : "disabled";
   const editableAttribute = editingEnabled ? "true" : "false";
   const editableTabIndex = editingEnabled ? "0" : "-1";
   els.logBody.innerHTML = entries.map((entry) => {
+    if (entry.type === "section") return `<tr class="material-section-row is-${escapeHtml(entry.key)}"><td colspan="${headers.length + 1}"><span>${escapeHtml(entry.label)}</span><strong>${entry.count} item${entry.count === 1 ? "" : "s"}</strong></td></tr>`;
     if (entry.type === "parent") return renderSubmittalParentRow(entry, headers);
     const row = entry.row;
     return `

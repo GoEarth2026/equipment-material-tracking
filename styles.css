@@ -2234,6 +2234,44 @@ tr:hover td {
   font-weight: 800;
 }
 
+.material-section-row td,
+.material-section-row:hover td {
+  border-bottom: 0;
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.material-section-row td span {
+  position: sticky;
+  left: 14px;
+}
+
+.material-section-row td strong {
+  position: sticky;
+  left: 190px;
+  margin-left: 12px;
+  font-size: 11px;
+  letter-spacing: 0;
+  opacity: 0.72;
+  text-transform: none;
+}
+
+.material-section-row.is-unsubmitted td,
+.material-section-row.is-unsubmitted:hover td {
+  border-top: 4px solid #b42318;
+  background: #f4e5e3 !important;
+  color: #8f1f16 !important;
+}
+
+.material-section-row.is-submitted td,
+.material-section-row.is-submitted:hover td {
+  border-top: 4px solid var(--accent);
+  background: #292929 !important;
+  color: #fff !important;
+}
+
 .submittal-log-parent-row:hover td {
   background: #dcebe5;
 }
