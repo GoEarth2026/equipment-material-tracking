@@ -84,6 +84,7 @@ const state = {
   developmentNotes: [],
   userInitials: "",
   selectedImportFile: null,
+  specTocDraft: null,
   takeoffDraft: null,
   supabaseClient: null,
   cloudReady: false,
@@ -398,6 +399,15 @@ const els = {
   importFileName: document.querySelector("#importFileName"),
   importLog: document.querySelector("#importLogButton"),
   importStatus: document.querySelector("#importStatus"),
+  specTocProject: document.querySelector("#specTocProjectSelect"),
+  specTocFile: document.querySelector("#specTocFileInput"),
+  specTocDropZone: document.querySelector("#specTocDropZone"),
+  specTocFileName: document.querySelector("#specTocFileName"),
+  specTocStatus: document.querySelector("#specTocStatus"),
+  specTocReviewBody: document.querySelector("#specTocReviewBody"),
+  specTocImport: document.querySelector("#specTocImportButton"),
+  specTocClear: document.querySelector("#specTocClearButton"),
+  specTocCategoryOptions: document.querySelector("#specTocCategoryOptions"),
   helpContent: document.querySelector("#helpContent"),
   printHelp: document.querySelector("#printHelpButton"),
   deliveryDialog: document.querySelector("#deliveryDialog"),
@@ -897,6 +907,8 @@ function updateSharedEditingControls() {
     els.importFile,
     els.importProject,
     els.importMode,
+    els.specTocProject,
+    els.specTocFile,
     els.developmentNoteInput,
     els.developmentNoteInitials,
     els.userInitialsInput,
@@ -1816,6 +1828,15 @@ function populateImportProjectSelect() {
       ? state.projects.find((project) => !project.archived)?.id || ""
       : state.activeProjectId;
   }
+  if (els.specTocProject) {
+    const tocProjectId = els.specTocProject.value || state.activeProjectId;
+    els.specTocProject.innerHTML = state.projects.map((project) => (
+      `<option value="${escapeHtml(project.id)}" ${project.archived ? "disabled" : ""} ${project.id === tocProjectId ? "selected" : ""}>${escapeHtml(project.name)}${project.archived ? " (Archived)" : ""}</option>`
+    )).join("");
+    if (!state.projects.some((project) => project.id === els.specTocProject.value && !project.archived)) {
+      els.specTocProject.value = activeProject()?.archived ? state.projects.find((project) => !project.archived)?.id || "" : state.activeProjectId;
+    }
+  }
 }
 
 function saveAddedItems() {
@@ -2402,6 +2423,190 @@ async function importMaterialLog() {
   els.importStatus.textContent = `${rows.length} item(s) imported to ${targetProject.name}`;
   els.importFile.value = "";
   setSelectedImportFile(null);
+}
+
+function normalizeSpecificationNumber(value) {
+  const compact = clean(value).replace(/\s+/g, "");
+  return /^(?:\d{5}|\d{6}(?:\.\d{2})?)$/.test(compact) ? compact : "";
+}
+
+function cleanSpecificationTitle(value) {
+  return clean(value)
+    .replace(/^[\s.\-–—:]+/, "")
+    .replace(/\s*\.{2,}\s*[A-Z]?\d+(?:[-.]\d+)*\s*$/i, "")
+    .replace(/\s{2,}/g, " ");
+}
+
+function parseSpecificationLines(lines) {
+  const parsed = new Map();
+  lines.forEach((rawLine, index) => {
+    const line = clean(rawLine).replace(/\u00a0/g, " ");
+    const match = line.match(/^\s*(?:SECTION\s+)?((?:\d\s*){5,6}(?:\s*\.\s*\d\s*\d)?)\s*(.*)$/i);
+    if (!match) return;
+    const number = normalizeSpecificationNumber(match[1]);
+    if (!number) return;
+    let title = cleanSpecificationTitle(match[2]);
+    if (!title && lines[index + 1]) {
+      const next = clean(lines[index + 1]);
+      if (!/^\s*(?:SECTION\s+)?(?:\d\s*){5,6}/i.test(next)) title = cleanSpecificationTitle(next);
+    }
+    if (!title || /^\d+$/.test(title)) title = "Specification Section";
+    const existing = parsed.get(number);
+    if (!existing || title.length > existing.title.length) {
+      parsed.set(number, {
+        id: `spec-${number}-${index}`,
+        number,
+        title,
+        category: "",
+        included: !["00", "01"].includes(number.slice(0, 2)),
+      });
+    }
+  });
+  return [...parsed.values()];
+}
+
+async function extractPdfLines(file) {
+  if (!window.pdfjsLib?.getDocument) throw new Error("PDF reader is not loaded. Refresh the app and try again.");
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+  const document = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const lines = [];
+  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+    const page = await document.getPage(pageNumber);
+    const content = await page.getTextContent();
+    const grouped = [];
+    content.items.forEach((item) => {
+      const y = Math.round((item.transform?.[5] || 0) / 2) * 2;
+      let group = grouped.find((entry) => Math.abs(entry.y - y) <= 2);
+      if (!group) {
+        group = { y, items: [] };
+        grouped.push(group);
+      }
+      group.items.push({ x: item.transform?.[4] || 0, text: item.str });
+    });
+    grouped.sort((a, b) => b.y - a.y).forEach((group) => {
+      const line = clean(group.items.sort((a, b) => a.x - b.x).map((item) => item.text).join(" "));
+      if (line) lines.push(line);
+    });
+  }
+  return lines;
+}
+
+async function extractSpecificationLines(file) {
+  const extension = clean(file?.name).split(".").pop().toLowerCase();
+  if (extension === "pdf") return extractPdfLines(file);
+  if (["xlsx", "xlsm", "xls"].includes(extension)) {
+    if (!window.XLSX?.read) throw new Error("Excel reader is not loaded. Refresh the app and try again.");
+    const workbook = window.XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+    return workbook.SheetNames.flatMap((sheetName) => window.XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, raw: false, defval: "" })
+      .map((row) => row.map(clean).filter(Boolean).join(" "))
+      .filter(Boolean));
+  }
+  return (await file.text()).split(/\r?\n/).flatMap((line) => line.split(/\t|,(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)/).map(clean).filter(Boolean).length > 1
+    ? [line.split(/\t|,(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)/).map(clean).filter(Boolean).join(" ")]
+    : [line]);
+}
+
+function specificationNumbersForProject(projectId) {
+  const rows = projectId === state.activeProjectId ? state.rows : (state.rowsByProject[projectId] || []);
+  return new Set(rows.map((row) => normalizeSpecificationNumber(specificationParts(row[FIELD.spec]).number)).filter(Boolean));
+}
+
+function renderSpecificationTocReview() {
+  if (!els.specTocReviewBody) return;
+  populateImportProjectSelect();
+  els.specTocCategoryOptions.innerHTML = (state.adminLists.categories || []).map((value) => `<option value="${escapeHtml(value)}"></option>`).join("");
+  const sections = state.specTocDraft?.sections || [];
+  const existing = specificationNumbersForProject(els.specTocProject.value || state.activeProjectId);
+  if (!sections.length) {
+    els.specTocReviewBody.innerHTML = `<tr><td colspan="5" class="empty">Upload a specifications table of contents to review sections before importing.</td></tr>`;
+    els.specTocImport.disabled = true;
+    els.specTocClear.disabled = true;
+    return;
+  }
+  els.specTocReviewBody.innerHTML = sections.map((section) => {
+    const duplicate = existing.has(normalizeSpecificationNumber(section.number));
+    const administrative = ["00", "01"].includes(section.number.slice(0, 2));
+    const review = duplicate ? "Already in project" : administrative ? "Administrative section" : "Ready";
+    return `<tr data-spec-toc-id="${escapeHtml(section.id)}" class="${section.included ? "" : "spec-toc-excluded"} ${duplicate ? "spec-toc-duplicate" : ""}">
+      <td><input type="checkbox" data-spec-toc-field="included" ${section.included && !duplicate ? "checked" : ""} ${duplicate ? "disabled" : ""} aria-label="Include ${escapeHtml(section.number)}"></td>
+      <td><input type="text" data-spec-toc-field="number" value="${escapeHtml(section.number)}"></td>
+      <td><input type="text" data-spec-toc-field="title" value="${escapeHtml(section.title)}"></td>
+      <td><input type="text" data-spec-toc-field="category" list="specTocCategoryOptions" value="${escapeHtml(section.category)}" placeholder="Optional"></td>
+      <td><span class="spec-toc-review-status ${duplicate ? "is-warning" : ""}">${escapeHtml(review)}</span></td>
+    </tr>`;
+  }).join("");
+  const selected = sections.filter((section) => section.included && !existing.has(normalizeSpecificationNumber(section.number))).length;
+  const duplicates = sections.filter((section) => existing.has(normalizeSpecificationNumber(section.number))).length;
+  els.specTocStatus.textContent = `${selected} selected of ${sections.length}${duplicates ? ` · ${duplicates} already in project` : ""}`;
+  els.specTocImport.disabled = !selected || !canEditSharedData();
+  els.specTocClear.disabled = false;
+}
+
+async function loadSpecificationTocFile(file) {
+  if (!file) return;
+  const extension = clean(file.name).split(".").pop().toLowerCase();
+  if (!["pdf", "xlsx", "xlsm", "xls", "csv", "tsv", "txt"].includes(extension)) {
+    els.specTocStatus.textContent = "Choose a PDF, Excel, CSV, TSV, or text file";
+    return;
+  }
+  els.specTocFileName.textContent = file.name;
+  els.specTocStatus.textContent = `Reading ${file.name}...`;
+  try {
+    const lines = await extractSpecificationLines(file);
+    const sections = parseSpecificationLines(lines);
+    if (!lines.length) throw new Error("No text was found. This may be a scanned PDF; searchable text is required.");
+    if (!sections.length) throw new Error("No specification section numbers were found. Review the file format and try again.");
+    state.specTocDraft = { fileName: file.name, sections };
+    renderSpecificationTocReview();
+  } catch (error) {
+    state.specTocDraft = null;
+    els.specTocStatus.textContent = error.message || "The specifications TOC could not be read";
+    renderSpecificationTocReview();
+  }
+}
+
+function clearSpecificationTocReview() {
+  state.specTocDraft = null;
+  els.specTocFile.value = "";
+  els.specTocFileName.textContent = "No file selected";
+  els.specTocStatus.textContent = "Choose a searchable PDF, Excel, CSV, or text file";
+  renderSpecificationTocReview();
+}
+
+function importSpecificationToc() {
+  if (!requireSharedEditing()) return;
+  const projectId = els.specTocProject.value || state.activeProjectId;
+  const project = state.projects.find((item) => item.id === projectId);
+  if (!project || project.archived) return;
+  const existing = specificationNumbersForProject(projectId);
+  const sections = (state.specTocDraft?.sections || []).filter((section) => section.included && normalizeSpecificationNumber(section.number) && !existing.has(normalizeSpecificationNumber(section.number)));
+  if (!sections.length) {
+    els.specTocStatus.textContent = "No new sections are selected";
+    return;
+  }
+  if (!confirm(`Create ${sections.length} starter log item(s) in ${project.name}?`)) return;
+  if (projectId !== state.activeProjectId) loadProject(projectId);
+  const importedAt = new Date().toLocaleString();
+  const source = state.specTocDraft.fileName;
+  const rows = sections.map((section, index) => ({
+    _rowNumber: `new-${Date.now()}-${index}-${Math.floor(Math.random() * 1000000)}`,
+    [FIELD.spec]: `${normalizeSpecificationNumber(section.number)} - ${clean(section.title)}`,
+    [FIELD.item]: clean(section.title),
+    [FIELD.category]: clean(section.category) || null,
+    [FIELD.status]: "Not Submitted",
+    [FIELD.importNotes]: `Specifications TOC import | Source: ${source} | Imported ${importedAt} by ${actorLabel()}`,
+  }));
+  state.rows = [...state.rows, ...rows];
+  state.adminLists.statuses = uniqueSorted([...(state.adminLists.statuses || []), "Not Submitted"]);
+  state.adminLists.categories = uniqueSorted([...(state.adminLists.categories || []), ...sections.map((section) => section.category)]);
+  saveAdminLists();
+  saveCurrentProjectRows();
+  state.filtered = state.rows.filter(matchesFilters);
+  populateGlobalFilters();
+  render();
+  setView("log");
+  clearSpecificationTocReview();
+  alert(`${rows.length} specification section(s) were added to ${project.name}.`);
 }
 
 function ensureUserInitials() {
@@ -7599,7 +7804,7 @@ function submittalDisplayDate(value) {
 
 function specificationParts(value) {
   const text = clean(value);
-  const match = text.match(/\b(?:\d{6}\.\d{2}|\d{5})\b/);
+  const match = text.match(/\b(?:\d{6}(?:\.\d{2})?|\d{5})\b/);
   if (!match) return { number: "", title: text };
   return {
     number: match[0],
@@ -8111,6 +8316,7 @@ function render() {
   renderHelpGuide();
   renderAdmin();
   renderDocuments();
+  renderSpecificationTocReview();
   renderAlerts();
   updateSharedEditingControls();
 }
@@ -8123,6 +8329,7 @@ function renderView(view) {
   if (view === "purchasing") renderPurchasing();
   if (view === "reports") renderProviderReport();
   if (view === "takeoff") renderTakeoff();
+  if (view === "import") renderSpecificationTocReview();
   if (view === "help") renderHelpGuide();
   if (view === "development") renderDevelopmentNotes();
   if (view === "admin") {
@@ -8493,6 +8700,37 @@ async function init() {
   });
 
   els.importLog.addEventListener("click", importMaterialLog);
+
+  els.specTocFile.addEventListener("change", () => loadSpecificationTocFile(els.specTocFile.files?.[0]));
+  els.specTocProject.addEventListener("change", renderSpecificationTocReview);
+  els.specTocDropZone.addEventListener("click", () => {
+    if (canEditSharedData()) els.specTocFile.click();
+  });
+  els.specTocDropZone.addEventListener("keydown", (event) => {
+    if (!["Enter", " "].includes(event.key)) return;
+    event.preventDefault();
+    if (canEditSharedData()) els.specTocFile.click();
+  });
+  ["dragenter", "dragover"].forEach((eventName) => els.specTocDropZone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    if (!canEditSharedData()) return;
+    els.specTocDropZone.classList.add("is-drag-over");
+    event.dataTransfer.dropEffect = "copy";
+  }));
+  ["dragleave", "drop"].forEach((eventName) => els.specTocDropZone.addEventListener(eventName, () => els.specTocDropZone.classList.remove("is-drag-over")));
+  els.specTocDropZone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    if (canEditSharedData()) loadSpecificationTocFile(event.dataTransfer.files?.[0]);
+  });
+  els.specTocReviewBody.addEventListener("change", (event) => {
+    const section = state.specTocDraft?.sections.find((item) => item.id === event.target.closest("[data-spec-toc-id]")?.dataset.specTocId);
+    const field = event.target.dataset.specTocField;
+    if (!section || !field) return;
+    section[field] = field === "included" ? event.target.checked : event.target.value;
+    renderSpecificationTocReview();
+  });
+  els.specTocImport.addEventListener("click", importSpecificationToc);
+  els.specTocClear.addEventListener("click", clearSpecificationTocReview);
 
   els.deliveryForm.addEventListener("submit", (event) => {
     event.preventDefault();

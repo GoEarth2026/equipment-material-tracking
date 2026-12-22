@@ -1698,6 +1698,76 @@ tr:hover td {
   gap: 12px;
 }
 
+.spec-toc-panel {
+  margin-top: 16px;
+}
+
+.spec-toc-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.spec-toc-controls .import-drop-zone,
+.spec-toc-table-shell,
+.spec-toc-actions {
+  grid-column: 1 / -1;
+}
+
+.spec-toc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.spec-toc-table-shell {
+  margin-top: 16px;
+  max-height: 56vh;
+}
+
+.spec-toc-review-table {
+  min-width: 980px;
+}
+
+.spec-toc-review-table input[type="text"] {
+  width: 100%;
+  min-width: 150px;
+  border: 1px solid #c7d2cd;
+  border-radius: 4px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  padding: 7px;
+}
+
+.spec-toc-review-table td:nth-child(3) input {
+  min-width: 320px;
+}
+
+.spec-toc-excluded {
+  opacity: 0.58;
+}
+
+.spec-toc-duplicate {
+  background: #fff4df;
+}
+
+.spec-toc-review-status {
+  color: #2f6b51;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.spec-toc-review-status.is-warning {
+  color: #9a4b18;
+}
+
+@media (max-width: 760px) {
+  .spec-toc-controls {
+    grid-template-columns: 1fr;
+  }
+}
+
 .takeoff-workspace {
   display: grid;
   gap: 16px;
