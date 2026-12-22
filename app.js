@@ -7823,15 +7823,24 @@ function specificationParts(value) {
   };
 }
 
+function nextSpecificationSubmittalSequence(sectionNumber) {
+  const escapedSection = sectionNumber.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const numberPattern = new RegExp(`^${escapedSection}-(\\d{1,3})(?:\\D|$)`);
+  const assignedSequences = state.rows
+    .filter((row) => specificationParts(row[FIELD.spec]).number === sectionNumber)
+    .map((row) => clean(row[FIELD.submittal]).match(numberPattern))
+    .filter(Boolean)
+    .map((match) => Number(match[1]))
+    .filter((sequence) => Number.isInteger(sequence) && sequence > 0);
+  return (assignedSequences.length ? Math.max(...assignedSequences) : 0) + 1;
+}
+
 function nextSubmittalNumber(project, specificationText = "", method = project?.submittalSettings?.numberingMethod) {
   const projectSubmittals = state.submittals.filter((item) => item.projectId === project?.id);
   if (method === "specification") {
     const sectionNumber = specificationParts(specificationText).number;
     if (!sectionNumber) return "";
-    const selectedKeys = new Set(state.submittalDraft.rowKeys || []);
-    const sectionRows = state.rows.filter((row) => specificationParts(row[FIELD.spec]).number === sectionNumber);
-    const selectedPosition = sectionRows.findIndex((row) => selectedKeys.has(rowKey(row)));
-    const sequence = selectedPosition >= 0 ? selectedPosition + 1 : 1;
+    const sequence = nextSpecificationSubmittalSequence(sectionNumber);
     return `${sectionNumber}-${String(sequence).padStart(3, "0")}`;
   }
   const highestSequence = projectSubmittals.reduce((highest, item) => {
