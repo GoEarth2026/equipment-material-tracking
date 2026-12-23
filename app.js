@@ -2572,6 +2572,27 @@ function cleanSpecificationTitle(value) {
     .replace(/\s{2,}/g, " ");
 }
 
+function specificationTitleNearLine(lines, lineIndex, inlineTitle = "") {
+  const candidates = [
+    { value: inlineTitle, score: 100 },
+    ...[1, 2, 3, 4].map((distance) => ({ value: lines[lineIndex + distance], score: 60 - distance })),
+    ...[1, 2].map((distance) => ({ value: lines[lineIndex - distance], score: 40 - distance })),
+  ].map((candidate) => ({ ...candidate, value: cleanSpecificationTitle(candidate.value) }))
+    .filter((candidate) => {
+      const value = candidate.value;
+      if (!value || !/[A-Z]/i.test(value)) return false;
+      if (/^(?:PAGE\s*)?[A-Z]?\d+(?:[-.][A-Z]?\d+)*$/i.test(value)) return false;
+      if (/^(?:PART|SECTION|ARTICLE)\s+\d+/i.test(value)) return false;
+      return true;
+    })
+    .map((candidate) => ({
+      ...candidate,
+      score: candidate.score + (candidate.value === candidate.value.toUpperCase() ? 8 : 0) + Math.min(candidate.value.split(/\s+/).length, 8),
+    }))
+    .sort((a, b) => b.score - a.score);
+  return candidates[0]?.value || "";
+}
+
 function parseSpecificationLines(lines) {
   const parsed = new Map();
   lines.forEach((rawLine, index) => {
@@ -2580,11 +2601,7 @@ function parseSpecificationLines(lines) {
     if (!match) return;
     const number = normalizeSpecificationNumber(match[1]);
     if (!number) return;
-    let title = cleanSpecificationTitle(match[2]);
-    if (!title && lines[index + 1]) {
-      const next = clean(lines[index + 1]);
-      if (!/^\s*(?:SECTION\s+)?(?:\d\s*){5,6}(?:\s*[A-Z])?/i.test(next)) title = cleanSpecificationTitle(next);
-    }
+    let title = specificationTitleNearLine(lines, index, match[2]);
     if (!title || /^\d+$/.test(title)) title = "Specification Section";
     const existing = parsed.get(number);
     if (!existing || title.length > existing.title.length) {
@@ -7949,8 +7966,7 @@ function specificationSectionIndex(pages) {
     if (!match) return;
     const number = normalizeSpecificationNumber(match[1]);
     if (!number) return;
-    let title = cleanSpecificationTitle(match[2]);
-    if (!title && page.lines[lineIndex + 1]) title = cleanSpecificationTitle(page.lines[lineIndex + 1]);
+    const title = specificationTitleNearLine(page.lines, lineIndex, match[2]);
     const nearbyLines = page.lines.slice(lineIndex, lineIndex + 60);
     const hasPartOne = nearbyLines.some((nearbyLine) => /^\s*PART\s+1\b/i.test(nearbyLine));
     if (!occurrences.has(number)) occurrences.set(number, []);
