@@ -64,6 +64,7 @@ const state = {
   deletedRowsByProject: {},
   logColumnFilters: {},
   logSort: { column: null, direction: "asc" },
+  submittalLogSort: { column: 1, direction: "asc" },
   logPage: 1,
   logPageSize: 50,
   deletedRowKeys: new Set(),
@@ -6333,9 +6334,24 @@ function genericReportDefinition() {
           };
         });
       return [...submittedRows, ...unsubmittedRows];
-    })
-      .filter((line) => selectedProvider === "all" || line.providers.includes(selectedProvider))
-      .sort((a, b) => clean(a.sortKey).localeCompare(clean(b.sortKey)));
+    }).filter((line) => selectedProvider === "all" || line.providers.includes(selectedProvider));
+    const sortColumn = state.submittalLogSort.column;
+    const sortDirection = state.submittalLogSort.direction === "desc" ? -1 : 1;
+    rows.sort((first, second) => {
+      const firstValue = first.cells[sortColumn];
+      const secondValue = second.cells[sortColumn];
+      const firstBlank = !clean(firstValue);
+      const secondBlank = !clean(secondValue);
+      if (firstBlank !== secondBlank) return firstBlank ? 1 : -1;
+      if (firstBlank) return clean(first.sortKey).localeCompare(clean(second.sortKey), undefined, { numeric: true });
+      if ([5, 6].includes(sortColumn)) {
+        const firstDate = Date.parse(firstValue) || 0;
+        const secondDate = Date.parse(secondValue) || 0;
+        return (firstDate - secondDate) * sortDirection;
+      }
+      if (sortColumn === 8) return (Number(firstValue) - Number(secondValue)) * sortDirection;
+      return clean(firstValue).localeCompare(clean(secondValue), undefined, { numeric: true, sensitivity: "base" }) * sortDirection;
+    });
     return {
       title: `Submittal Log - ${suffix}`,
       headers: ["Submittal #", "Specification Section", "Description / Item", "Provider", "NEEM Responsible Party", "Submitted Date", "Approved Date", "Status", "Items"],
@@ -6639,10 +6655,26 @@ function renderGenericReport() {
   els.providerReportSummary.innerHTML = definition.summaries.map(([label, value]) => `
     <article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>
   `).join("");
-  els.providerReportHead.innerHTML = `<tr>${definition.headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr>`;
+  const sortableSubmittalLog = els.reportType.value === "submittal-log";
+  els.providerReportHead.innerHTML = `<tr>${definition.headers.map((header, index) => {
+    if (!sortableSubmittalLog) return `<th>${escapeHtml(header)}</th>`;
+    const active = state.submittalLogSort.column === index;
+    const direction = active ? state.submittalLogSort.direction : "";
+    return `<th aria-sort="${active ? (direction === "asc" ? "ascending" : "descending") : "none"}"><button class="report-sort-button" type="button" data-submittal-log-sort="${index}">${escapeHtml(header)}${active ? `<span aria-hidden="true">${direction === "asc" ? " &uarr;" : " &darr;"}</span>` : ""}</button></th>`;
+  }).join("")}</tr>`;
   els.providerReportBody.innerHTML = genericReportTableRows(definition)
     || `<tr><td colspan="${definition.headers.length}" class="empty">No items match this report.</td></tr>`;
   bindSubmittalReportParents();
+  els.providerReportHead.querySelectorAll("[data-submittal-log-sort]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const column = Number(button.dataset.submittalLogSort);
+      state.submittalLogSort = {
+        column,
+        direction: state.submittalLogSort.column === column && state.submittalLogSort.direction === "asc" ? "desc" : "asc",
+      };
+      renderGenericReport();
+    });
+  });
 }
 
 function renderPricingSummary(request = activePricingRequest()) {
