@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Equipment &amp; Material Tracking</title>
-    <link rel="stylesheet" href="./styles.css?v=submittal-log-sort1" />
+    <link rel="stylesheet" href="./styles.css?v=password-reset1" />
   </head>
   <body>
     <section class="auth-gate" id="authGate" hidden>
@@ -19,7 +19,19 @@
           <label>Password<input id="authPassword" type="password" autocomplete="current-password" minlength="8" required /></label>
           <p class="auth-message" id="authMessage" aria-live="polite"></p>
           <button class="ghost-button primary-action" type="submit">Sign In</button>
+          <button class="text-button neutral" id="forgotPasswordButton" type="button">Forgot Password?</button>
           <button class="text-button neutral" id="createAccountButton" type="button">Create Account</button>
+        </form>
+        <form id="passwordResetForm" class="auth-form" hidden>
+          <div>
+            <h2>Set New Password</h2>
+            <p>Enter a new password for your account.</p>
+          </div>
+          <label>New Password<input id="newPasswordInput" type="password" autocomplete="new-password" minlength="8" required /></label>
+          <label>Confirm New Password<input id="confirmNewPasswordInput" type="password" autocomplete="new-password" minlength="8" required /></label>
+          <p class="auth-message" id="passwordResetMessage" aria-live="polite"></p>
+          <button class="ghost-button primary-action" type="submit">Update Password</button>
+          <button class="text-button neutral" id="passwordResetCancelButton" type="button">Cancel</button>
         </form>
       </div>
     </section>
@@ -762,6 +774,6 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=submittal-log-sort1"></script>
+    <script src="./app.js?v=password-reset1"></script>
   </body>
 </html>
