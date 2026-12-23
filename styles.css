@@ -2201,6 +2201,116 @@ tr:hover td {
   gap: 10px;
 }
 
+.pricing-award-workspace {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  background: #fafafa;
+}
+
+.pricing-award-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pricing-award-summary-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.pricing-award-summary-item.is-unassigned {
+  border-color: #d8a2a2;
+  background: #fff1f1;
+  color: #8d1f1f;
+}
+
+.pricing-award-summary-item.is-complete {
+  border-color: #9ac3a0;
+  background: #edf8ef;
+}
+
+.pricing-award-action {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  gap: 6px 12px;
+  min-width: min(100%, 360px);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.pricing-award-action > strong,
+.pricing-award-action > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.pricing-award-action > p {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pricing-award-action label {
+  min-width: 180px;
+}
+
+.pricing-award-all-action {
+  border-color: #d4b28d;
+}
+
+.pricing-apply-awards {
+  align-self: center;
+}
+
+.pricing-select-heading,
+.pricing-select-cell {
+  width: 42px;
+  text-align: center !important;
+}
+
+.pricing-award-assignment {
+  display: grid;
+  gap: 6px;
+}
+
+.pricing-award-badge {
+  display: inline-block;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pricing-award-badge.is-awarded {
+  background: #e5f3e7;
+  color: #1d622c;
+}
+
+.pricing-award-badge.is-unassigned {
+  background: #fff0f0;
+  color: #9a2525;
+}
+
+.pricing-row-awarded > td:first-child {
+  box-shadow: inset 4px 0 0 #4d9a5d;
+}
+
+.pricing-row-unassigned > td:first-child {
+  box-shadow: inset 4px 0 0 #c95e5e;
+}
+
 .pricing-request-toolbar label,
 .pricing-award-toolbar label,
 .pricing-po-toolbar label {

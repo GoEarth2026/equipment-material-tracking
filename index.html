@@ -236,11 +236,24 @@
                 <label>Takeoff Completed<input id="reportPricingDate" type="date" /></label>
                 <button class="ghost-button" id="printPricingRequestButton" type="button">Print Blank Pricing Request</button>
               </div>
-              <div class="pricing-award-toolbar">
-                <label>Award Entire List To<select id="pricingAwardAllVendor"></select></label>
-                <button class="ghost-button" id="pricingAwardAllButton" type="button">Award Complete List</button>
-                <button class="ghost-button primary-action" id="applyPricingAwardsButton" type="button">Apply Awarded Pricing to Material Log</button>
-                <span id="pricingSaveStatus"></span>
+              <div class="pricing-award-workspace">
+                <div class="section-heading"><div><h3>Award Materials</h3><p class="meta">Use a row's Award Assignment for one item, select checkboxes for several items, or award the complete Buyout Group.</p></div><span id="pricingSaveStatus"></span></div>
+                <div class="pricing-award-summary" id="pricingAwardSummary"></div>
+                <div class="pricing-award-toolbar">
+                  <section class="pricing-award-action">
+                    <strong>Award Selected Items</strong>
+                    <p>Select line items using the checkboxes in the table.</p>
+                    <label>Vendor<select id="pricingAwardSelectedVendor"></select></label>
+                    <button class="ghost-button primary-action" id="pricingAwardSelectedButton" type="button">Award Selected Items</button>
+                  </section>
+                  <section class="pricing-award-action pricing-award-all-action">
+                    <strong>Award Entire List</strong>
+                    <p>Assign every item in this Buyout Group to one vendor.</p>
+                    <label>Vendor<select id="pricingAwardAllVendor"></select></label>
+                    <button class="ghost-button" id="pricingAwardAllButton" type="button">Award Entire List</button>
+                  </section>
+                  <button class="ghost-button pricing-apply-awards" id="applyPricingAwardsButton" type="button">Apply Awards to Material Log</button>
+                </div>
               </div>
               <div class="pricing-po-toolbar">
                 <label>PO Number<input id="pricingPoNumber" type="text" placeholder="PO number" /></label>
@@ -843,6 +856,6 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=split-plan-sets1"></script>
+    <script src="./app.js?v=purchasing-awards1"></script>
   </body>
 </html>
