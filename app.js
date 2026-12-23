@@ -899,6 +899,14 @@ function setSyncStatus(message, mode = "local") {
   updateSharedEditingControls();
 }
 
+function withTimeout(promise, milliseconds, message) {
+  let timeoutId;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error(message)), milliseconds);
+  });
+  return Promise.race([Promise.resolve(promise), timeout]).finally(() => clearTimeout(timeoutId));
+}
+
 function canEditSharedData() {
   return Boolean(state.supabaseClient && state.cloudReady && ["admin", "editor"].includes(state.currentRole));
 }
@@ -1182,11 +1190,11 @@ function showSignInForm(message = "") {
 
 async function loadCurrentUserRole() {
   if (!state.currentUser || !state.supabaseClient) return;
-  const { data, error } = await state.supabaseClient
+  const { data, error } = await withTimeout(state.supabaseClient
     .from("equipment_material_user_roles")
     .select("role")
     .eq("user_id", state.currentUser.id)
-    .maybeSingle();
+    .maybeSingle(), 15000, "Supabase user access lookup timed out.");
   if (error) throw error;
   state.currentRole = clean(data?.role).toLowerCase() || "viewer";
   els.currentUserLabel.textContent = `${state.currentUser.email} · ${state.currentRole}`;
@@ -1194,7 +1202,7 @@ async function loadCurrentUserRole() {
 
 async function initializeAuthenticatedUser() {
   if (!state.supabaseClient) return false;
-  const { data, error } = await state.supabaseClient.auth.getSession();
+  const { data, error } = await withTimeout(state.supabaseClient.auth.getSession(), 15000, "Supabase sign-in session lookup timed out.");
   if (error) throw error;
   state.currentUser = data.session?.user || null;
   if (!state.currentUser) {
@@ -1299,11 +1307,11 @@ function bindAuthentication() {
 async function loadSharedState() {
   if (!state.supabaseClient) return false;
   try {
-    const { data, error } = await state.supabaseClient
+    const { data, error } = await withTimeout(state.supabaseClient
       .from("equipment_material_app_state")
       .select("data, updated_at")
       .eq("id", "main")
-      .maybeSingle();
+      .maybeSingle(), 30000, "The shared database read timed out. No data was changed.");
     if (error) throw error;
 
     if (data?.data) {
@@ -9446,8 +9454,9 @@ async function init() {
   bindAuthentication();
   if (!await initializeAuthenticatedUser()) return;
   const didMigrate = await maybeMigrateLocalStorageToSupabase();
-  await loadSharedState();
-  await loadUserRoles();
+  const sharedStateLoaded = await loadSharedState();
+  if (!sharedStateLoaded) throw new Error("The app could not load the shared database. Your existing Supabase data was not changed. Refresh to try again.");
+  await withTimeout(loadUserRoles(), 15000, "The user access list timed out.");
   state.activeProjectId = localStorage.getItem(ACTIVE_PROJECT_PREF_KEY) || state.projects[0].id;
   if (!state.projects.some((project) => project.id === state.activeProjectId)) {
     state.activeProjectId = state.projects[0].id;
@@ -9918,5 +9927,5 @@ async function init() {
 }
 
 init().catch((error) => {
-  document.body.innerHTML = `<main class="main"><section class="panel" style="padding: 20px;"><h1>Unable to load app data</h1><p>${escapeHtml(error.message)}</p></section></main>`;
+  document.body.innerHTML = `<main class="main"><section class="panel connection-failure"><h1>Unable to connect safely</h1><p>${escapeHtml(error.message)}</p><p>The app has stopped before opening project data to prevent accidental local changes.</p><button class="ghost-button primary-action" type="button" onclick="location.reload()">Retry Connection</button></section></main>`;
 });
