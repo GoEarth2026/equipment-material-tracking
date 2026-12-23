@@ -2561,8 +2561,8 @@ async function importMaterialLog() {
 }
 
 function normalizeSpecificationNumber(value) {
-  const compact = clean(value).replace(/\s+/g, "");
-  return /^(?:\d{5}|\d{6}(?:\.\d{2})?)$/.test(compact) ? compact : "";
+  const compact = clean(value).replace(/\s+/g, "").toUpperCase();
+  return /^(?:\d{5}[A-Z]?|\d{6}(?:\.\d{2})?)$/.test(compact) ? compact : "";
 }
 
 function cleanSpecificationTitle(value) {
@@ -2576,14 +2576,14 @@ function parseSpecificationLines(lines) {
   const parsed = new Map();
   lines.forEach((rawLine, index) => {
     const line = clean(rawLine).replace(/\u00a0/g, " ");
-    const match = line.match(/^\s*(?:SECTION\s+)?((?:\d\s*){5,6}(?:\s*\.\s*\d\s*\d)?)\s*(.*)$/i);
+    const match = line.match(/^\s*(?:SECTION\s+)?((?:\d\s*){5}\d(?:\s*\.\s*\d\s*\d)?|(?:\d\s*){4}\d[A-Z]?)\s*(.*)$/i);
     if (!match) return;
     const number = normalizeSpecificationNumber(match[1]);
     if (!number) return;
     let title = cleanSpecificationTitle(match[2]);
     if (!title && lines[index + 1]) {
       const next = clean(lines[index + 1]);
-      if (!/^\s*(?:SECTION\s+)?(?:\d\s*){5,6}/i.test(next)) title = cleanSpecificationTitle(next);
+      if (!/^\s*(?:SECTION\s+)?(?:\d\s*){5,6}(?:\s*[A-Z])?/i.test(next)) title = cleanSpecificationTitle(next);
     }
     if (!title || /^\d+$/.test(title)) title = "Specification Section";
     const existing = parsed.get(number);
@@ -7945,7 +7945,7 @@ function specificationSectionIndex(pages) {
     dotLeaderCount: page.lines.filter((line) => /\.{3,}\s*[A-Z]?\d+(?:[-.]\d+)*\s*$/i.test(line)).length,
   }]));
   pages.forEach((page) => page.lines.forEach((line, lineIndex) => {
-    const match = line.match(/^\s*(?:SECTION\s+)?((?:\d\s*){5,6}(?:\s*\.\s*\d\s*\d)?)\s*(.*)$/i);
+    const match = line.match(/^\s*(?:SECTION\s+)?((?:\d\s*){5}\d(?:\s*\.\s*\d\s*\d)?|(?:\d\s*){4}\d[A-Z]?)\s*(.*)$/i);
     if (!match) return;
     const number = normalizeSpecificationNumber(match[1]);
     if (!number) return;
@@ -8236,7 +8236,7 @@ function submittalDisplayDate(value) {
 
 function specificationParts(value) {
   const text = clean(value);
-  const match = text.match(/\b(?:\d{6}(?:\.\d{2})?|\d{5})\b/);
+  const match = text.match(/\b(?:\d{6}(?:\.\d{2})?|\d{5}[A-Z]?)\b/i);
   if (!match) return { number: "", title: text };
   return {
     number: match[0],
