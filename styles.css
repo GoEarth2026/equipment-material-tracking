@@ -2773,10 +2773,15 @@ dd {
   }
 }
 
-.auth-gate { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f1efec; }
+.auth-gate { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f1efec; }
 .auth-gate[hidden] { display: none; }
 .auth-panel { width: min(420px, 100%); display: grid; gap: 18px; padding: 28px; border: 1px solid #d4cfc9; border-top: 4px solid var(--accent); border-radius: 8px; background: #fff; box-shadow: 0 18px 50px rgba(20, 20, 20, 0.12); }
 .auth-brand-logo { display: block; width: min(100%, 290px); max-height: 90px; object-fit: contain; object-position: left center; }
+.auth-neem-logo { width: 100%; max-height: 116px; }
+.auth-product-title { display: grid; gap: 5px; }
+.auth-production-brand { position: absolute; left: 24px; bottom: 20px; display: grid; gap: 5px; }
+.auth-production-brand img { display: block; width: 190px; max-height: 54px; border-radius: 4px; background: #fff; object-fit: contain; object-position: left center; padding: 4px 6px; }
+.auth-production-brand span { color: #514c47; font-size: 11px; font-weight: 700; }
 .auth-panel h1, .auth-panel p { margin: 0; }
 .auth-form { display: grid; gap: 14px; }
 .auth-form[hidden] { display: none; }
@@ -2784,6 +2789,11 @@ dd {
 .auth-form label { display: grid; gap: 6px; font-weight: 700; }
 .auth-form input { min-height: 42px; border: 1px solid #bdb7b1; border-radius: 5px; padding: 8px 10px; }
 .auth-message { min-height: 20px; color: #9b2c2c; font-size: 0.9rem; }
+
+@media (max-width: 640px), (max-height: 720px) {
+  .auth-gate { align-content: center; gap: 20px; }
+  .auth-production-brand { position: static; justify-self: start; }
+}
 .account-menu { display: grid; justify-items: end; gap: 2px; max-width: 230px; font-size: 0.78rem; }
 #currentUserLabel { overflow-wrap: anywhere; }
 #alertCount { display: inline-grid; place-items: center; min-width: 22px; min-height: 22px; margin-left: 5px; border-radius: 50%; background: #b42318; color: #fff; font-size: 0.75rem; }
