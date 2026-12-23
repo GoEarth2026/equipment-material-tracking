@@ -5842,7 +5842,7 @@ function syncMaterialPoNumbers() {
 
 function selectedVendorPurchaseOrder(request = activePricingRequest(), vendor = selectedPricingVendor(request)) {
   if (!request || !vendor) return null;
-  return pricingPurchaseOrders(request).find((purchaseOrder) => purchaseOrder.vendorId === vendor.id) || null;
+  return pricingPurchaseOrders(request).filter((purchaseOrder) => purchaseOrder.vendorId === vendor.id).at(-1) || null;
 }
 
 function purchaseOrderChangeTotal(purchaseOrder) {
@@ -6205,7 +6205,6 @@ function issueSelectedVendorPurchaseOrder() {
   const request = activePricingRequest();
   const vendor = selectedPricingVendor(request);
   if (!request || !vendor) return alert("Select a Buyout Group and vendor first.");
-  if (selectedVendorPurchaseOrder(request, vendor)) return alert(`A PO has already been issued to ${vendor.name} from this Buyout Group.`);
   const poNumber = clean(els.pricingPoNumber.value);
   if (!poNumber) return alert("Enter the PO number before selecting PO Issued.");
   const duplicatePo = pricingPurchaseOrders(request).some((purchaseOrder) => normalizeKey(purchaseOrder.poNumber) === normalizeKey(poNumber));
@@ -6281,6 +6280,7 @@ function issueSelectedVendorPurchaseOrder() {
   });
   state.adminLists.suppliers = cleanSupplierList([...state.adminLists.suppliers, vendor.name]);
   saveCurrentProjectRows();
+  if (request.rowKeys.length) els.pricingPoNumber.value = "";
   renderPurchasing();
 }
 
@@ -7042,6 +7042,7 @@ function renderPricingRequestControls() {
   const finalized = pricingRequestIsFinalized(request);
   const selectedVendor = selectedPricingVendor(request);
   const selectedPurchaseOrder = selectedVendorPurchaseOrder(request, selectedVendor);
+  const selectedVendorPurchaseOrders = selectedVendor ? pricingPurchaseOrders(request).filter((purchaseOrder) => purchaseOrder.vendorId === selectedVendor.id) : [];
   els.addPricingVendor.disabled = !request || finalized || !canEditSharedData();
   els.addPricingItems.disabled = !request || finalized || !selectedBulkRows().some((row) => !(request.rowKeys || []).includes(rowKey(row))) || !canEditSharedData();
   els.pricingVendorInput.disabled = !request || finalized || !canEditSharedData();
@@ -7053,14 +7054,17 @@ function renderPricingRequestControls() {
   els.applyPricingAwards.disabled = !request || !Object.keys(request.awards || {}).length || !canEditSharedData();
   els.savePricingRequest.disabled = !selectedBulkRows().length || !canEditSharedData();
   els.reportPricingDate.disabled = finalized;
-  els.pricingPoNumber.disabled = !request || !selectedVendor || Boolean(selectedPurchaseOrder) || !canEditSharedData();
-  els.pricingPoNumber.value = selectedPurchaseOrder?.poNumber || "";
-  els.issuePricingPo.disabled = !request || !selectedVendor || Boolean(selectedPurchaseOrder) || !canEditSharedData();
+  els.pricingPoNumber.disabled = !request || !selectedVendor || finalized || !canEditSharedData();
+  if (!request || !selectedVendor) els.pricingPoNumber.value = "";
+  else if (finalized && selectedPurchaseOrder) els.pricingPoNumber.value = selectedPurchaseOrder.poNumber;
+  els.issuePricingPo.disabled = !request || !selectedVendor || finalized || !canEditSharedData();
   els.createPricingChangeOrder.disabled = !selectedPurchaseOrder || !canEditSharedData();
   els.printPricingPoDetail.disabled = !selectedPurchaseOrder;
-  els.pricingPoStatus.textContent = selectedPurchaseOrder
-    ? `PO ${selectedPurchaseOrder.poNumber} issued ${new Date(selectedPurchaseOrder.issuedAt).toLocaleDateString()}`
-    : finalized ? "Buyout Group finalized · all items are on issued POs" : "Issue POs for all active items to finalize this Buyout Group";
+  els.pricingPoStatus.textContent = finalized
+    ? "Buyout Group finalized · all items are on issued POs"
+    : selectedPurchaseOrder
+      ? `${selectedVendorPurchaseOrders.length} PO${selectedVendorPurchaseOrders.length === 1 ? "" : "s"} issued to ${selectedVendor.name}; latest is ${selectedPurchaseOrder.poNumber}`
+      : "Issue POs for all active items to finalize this Buyout Group";
   els.pricingSaveStatus.textContent = request
     ? `${request.rowKeys.length} items | ${vendors.length} vendor${vendors.length === 1 ? "" : "s"}${finalized ? ` | Finalized ${new Date(request.finalizedAt).toLocaleString()}` : ""}${request.appliedAt ? ` | Applied ${new Date(request.appliedAt).toLocaleString()}` : ""}`
     : "Create or select a Buyout Group to begin purchasing.";
@@ -9508,6 +9512,7 @@ async function init() {
   els.pricingVendorSelect.addEventListener("change", () => {
     els.pricingAwardSelectedVendor.value = els.pricingVendorSelect.value;
     els.pricingAwardAllVendor.value = els.pricingVendorSelect.value;
+    els.pricingPoNumber.value = "";
     renderPurchasing();
   });
   els.printPricingRequest.addEventListener("click", () => printVendorPricingRequest());
