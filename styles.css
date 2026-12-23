@@ -150,9 +150,9 @@ select {
 .neem-brand-logo {
   height: auto;
   max-height: 88px;
-  background: #ffffff;
+  background: transparent;
   object-fit: contain;
-  padding: 5px;
+  padding: 0;
 }
 
 .brand-product {
