@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Equipment &amp; Material Tracking</title>
-    <link rel="stylesheet" href="./styles.css?v=login-branding1" />
+    <link rel="stylesheet" href="./styles.css?v=project-workspace1" />
   </head>
   <body>
     <section class="auth-gate" id="authGate" hidden>
@@ -40,6 +40,20 @@
       </div>
     </section>
     <div class="app-shell" id="appShell">
+      <section class="project-hub" id="projectHub" hidden>
+        <header class="project-hub-header">
+          <div class="project-hub-brand">
+            <img src="./neem-logo-sidebar.png" alt="Northeast Earth Mechanics, LLC" />
+            <div><span>Project Management Solutions</span><h1>Select a Project</h1></div>
+          </div>
+          <button class="text-button neutral" id="projectHubSignOut" type="button">Sign Out</button>
+        </header>
+        <main class="project-hub-main">
+          <div class="project-hub-intro"><h2>Project Workspaces</h2><p>Open a project to manage its materials, submittals, purchasing, and reports.</p></div>
+          <label class="project-hub-search">Search Projects<input id="projectHubSearch" type="search" placeholder="Search by project name" /></label>
+          <div class="project-hub-grid" id="projectHubGrid"></div>
+        </main>
+      </section>
       <aside class="sidebar" aria-label="App navigation">
         <div class="brand">
           <img class="brand-logo neem-brand-logo" src="./neem-logo-sidebar.png" alt="Northeast Earth Mechanics, LLC" />
@@ -72,18 +86,17 @@
 
       <main class="main">
         <header class="topbar">
-          <div>
-            <p class="eyebrow">Project workspace</p>
-            <h2 id="view-title">Dashboard</h2>
+          <div class="workspace-heading">
+            <p class="eyebrow">Active Project</p>
+            <h2 id="workspaceProjectName"></h2>
+            <h3 id="view-title">Dashboard</h3>
             <p class="sync-status" id="syncStatus">Local mode</p>
           </div>
           <div class="top-actions">
             <button class="ghost-button" id="alertsButton" type="button">Alerts <span id="alertCount">0</span></button>
             <button class="ghost-button sidebar-toggle" id="sidebarToggleButton" type="button" aria-expanded="true">Hide Menu</button>
-            <label class="search">
-              <span>Project</span>
-              <select id="projectSelect"></select>
-            </label>
+            <select id="projectSelect" class="internal-project-select" aria-hidden="true" tabindex="-1"></select>
+            <button class="ghost-button" id="switchProjectButton" type="button">Switch Project</button>
             <label class="search">
               <span>Search</span>
               <input id="searchInput" type="search" placeholder="Tag, item, provider, notes" />
@@ -781,6 +794,6 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=password-reset2"></script>
+    <script src="./app.js?v=project-workspace1"></script>
   </body>
 </html>

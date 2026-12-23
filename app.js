@@ -167,6 +167,7 @@ const DELETED_ITEMS_PREF_KEY = "equipmentMaterialDeletedItems";
 const ROW_ORDER_PREF_KEY = "equipmentMaterialRowOrder";
 const PROJECTS_PREF_KEY = "equipmentMaterialProjects";
 const ACTIVE_PROJECT_PREF_KEY = "equipmentMaterialActiveProject";
+const ACTIVE_WORKSPACE_SESSION_KEY = "equipmentMaterialActiveWorkspace";
 const PROJECT_ROWS_PREFIX = "equipmentMaterialProjectRows:";
 const DEVELOPMENT_NOTES_PREF_KEY = "equipmentMaterialDevelopmentNotes";
 const SIDEBAR_PREF_KEY = "equipmentMaterialSidebarHidden";
@@ -184,6 +185,12 @@ const BULK_EDIT_EXCLUDED_FIELDS = new Set([
 
 const els = {
   appShell: document.querySelector("#appShell"),
+  projectHub: document.querySelector("#projectHub"),
+  projectHubGrid: document.querySelector("#projectHubGrid"),
+  projectHubSearch: document.querySelector("#projectHubSearch"),
+  projectHubSignOut: document.querySelector("#projectHubSignOut"),
+  workspaceProjectName: document.querySelector("#workspaceProjectName"),
+  switchProject: document.querySelector("#switchProjectButton"),
   sidebarToggle: document.querySelector("#sidebarToggleButton"),
   viewTitle: document.querySelector("#view-title"),
   syncStatus: document.querySelector("#syncStatus"),
@@ -915,9 +922,7 @@ function updateSharedEditingControls() {
     els.statusAdminInput,
     els.categoryInput,
     els.importFile,
-    els.importProject,
     els.importMode,
-    els.specTocProject,
     els.specTocFile,
     els.developmentNoteInput,
     els.developmentNoteInitials,
@@ -1898,27 +1903,53 @@ function populateProjectSelect() {
     `<option value="${escapeHtml(project.id)}" ${project.id === state.activeProjectId ? "selected" : ""}>${escapeHtml(project.name)}${project.archived ? " (Archived)" : ""}</option>`
   )).join("");
   populateImportProjectSelect();
+  if (els.workspaceProjectName) els.workspaceProjectName.textContent = activeProject()?.name || "Select a Project";
+}
+
+function renderProjectHub() {
+  if (!els.projectHubGrid) return;
+  const query = normalizeKey(els.projectHubSearch.value);
+  const projects = state.projects
+    .filter((project) => !project.archived && (!query || normalizeKey(project.name).includes(query)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  els.projectHubGrid.innerHTML = projects.map((project) => {
+    const itemCount = (state.rowsByProject[project.id] || []).length;
+    return `<article class="project-hub-card">
+      <div><span>Active Project</span><h3>${escapeHtml(project.name)}</h3><p>${itemCount} material item${itemCount === 1 ? "" : "s"}</p></div>
+      <button class="ghost-button primary-action" type="button" data-open-project-workspace="${escapeHtml(project.id)}">Open Project</button>
+    </article>`;
+  }).join("") || `<p class="empty">No active projects match your search.</p>`;
+}
+
+function showProjectHub() {
+  saveActiveEditableCell();
+  saveCurrentProjectRows();
+  sessionStorage.removeItem(ACTIVE_WORKSPACE_SESSION_KEY);
+  els.projectHub.hidden = false;
+  renderProjectHub();
+  setTimeout(() => els.projectHubSearch.focus(), 0);
+}
+
+function openProjectWorkspace(projectId) {
+  const project = state.projects.find((item) => item.id === projectId && !item.archived);
+  if (!project) return;
+  if (project.id !== state.activeProjectId) loadProject(project.id);
+  sessionStorage.setItem(ACTIVE_WORKSPACE_SESSION_KEY, project.id);
+  els.projectHub.hidden = true;
+  els.workspaceProjectName.textContent = project.name;
+  setView("dashboard");
 }
 
 function populateImportProjectSelect() {
   if (!els.importProject) return;
-  const currentValue = els.importProject.value || state.activeProjectId;
-  els.importProject.innerHTML = state.projects.map((project) => (
-    `<option value="${escapeHtml(project.id)}" ${project.archived ? "disabled" : ""} ${project.id === currentValue ? "selected" : ""}>${escapeHtml(project.name)}${project.archived ? " (Archived)" : ""}</option>`
-  )).join("");
-  if (!state.projects.some((project) => project.id === els.importProject.value && !project.archived)) {
-    els.importProject.value = activeProject()?.archived
-      ? state.projects.find((project) => !project.archived)?.id || ""
-      : state.activeProjectId;
-  }
+  const project = activeProject();
+  els.importProject.innerHTML = `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`;
+  els.importProject.value = project.id;
+  els.importProject.disabled = true;
   if (els.specTocProject) {
-    const tocProjectId = els.specTocProject.value || state.activeProjectId;
-    els.specTocProject.innerHTML = state.projects.map((project) => (
-      `<option value="${escapeHtml(project.id)}" ${project.archived ? "disabled" : ""} ${project.id === tocProjectId ? "selected" : ""}>${escapeHtml(project.name)}${project.archived ? " (Archived)" : ""}</option>`
-    )).join("");
-    if (!state.projects.some((project) => project.id === els.specTocProject.value && !project.archived)) {
-      els.specTocProject.value = activeProject()?.archived ? state.projects.find((project) => !project.archived)?.id || "" : state.activeProjectId;
-    }
+    els.specTocProject.innerHTML = `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`;
+    els.specTocProject.value = project.id;
+    els.specTocProject.disabled = true;
   }
 }
 
@@ -3375,7 +3406,7 @@ function openProjectLogWithCriticalFilter(projectId) {
 }
 
 function renderDashboard() {
-  els.projectDashboard.innerHTML = state.projects.map((project) => {
+  els.projectDashboard.innerHTML = [activeProject()].filter(Boolean).map((project) => {
     const rows = loadRowsForProject(project);
     const metrics = projectMetrics(rows);
     return `
@@ -3385,7 +3416,6 @@ function renderDashboard() {
             <h3>${escapeHtml(project.name)}</h3>
             <span class="badge ${project.archived ? "warn" : "ok"}">${project.archived ? "Archived" : "Active"}</span>
           </div>
-          <button class="ghost-button" type="button" data-open-project="${escapeHtml(project.id)}">${project.archived ? "View" : "Open"}</button>
         </div>
         <div class="project-metrics">
           <div><span>Total Items</span><strong>${metrics.total}</strong></div>
@@ -3397,13 +3427,6 @@ function renderDashboard() {
       </article>
     `;
   }).join("") || `<p class="empty">No projects have been added.</p>`;
-
-  document.querySelectorAll("[data-open-project]").forEach((button) => {
-    button.addEventListener("click", () => {
-      loadProject(button.dataset.openProject);
-      setView("log");
-    });
-  });
 
   document.querySelectorAll("[data-project-filter]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -3701,7 +3724,10 @@ function saveCurrentView() {
 function applySavedView(viewId) {
   const view = state.savedViews.find((item) => item.id === viewId);
   if (!view) return;
-  if (view.projectId && view.projectId !== state.activeProjectId) loadProject(view.projectId);
+  if (view.projectId && view.projectId !== state.activeProjectId) {
+    alert("That saved view belongs to another project. Switch projects before opening it.");
+    return;
+  }
   els.search.value = view.search || "";
   els.status.value = view.status || "all";
   els.area.value = view.area || "all";
@@ -6647,13 +6673,10 @@ function genericReportDefinition() {
 }
 
 function populateReportFilters() {
-  const projects = reportProjects();
-  const currentProjectValue = els.reportProject.value || state.activeProjectId;
-  els.reportProject.innerHTML = [
-    `<option value="all">All active projects</option>`,
-    ...projects.map((project) => `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`),
-  ].join("");
-  els.reportProject.value = projects.some((project) => project.id === currentProjectValue) ? currentProjectValue : "all";
+  const project = activeProject();
+  els.reportProject.innerHTML = `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`;
+  els.reportProject.value = project.id;
+  els.reportProject.disabled = true;
 
   const selectedProjectIds = new Set(selectedReportProjects().map((project) => project.id));
   const providers = uniqueSorted([
@@ -7037,7 +7060,7 @@ function renderProviderReport() {
   els.reportGroupControl.hidden = els.reportType.value !== "material-summary";
   els.reportProviderControl.hidden = false;
   populateReportFilters();
-  els.reportProject.disabled = false;
+  els.reportProject.disabled = true;
   if (els.reportType.value === "po-invoice") {
     renderPoInvoiceReport();
   } else {
@@ -7359,11 +7382,10 @@ function parseBluebeamTakeoff(matrix, fileName) {
 
 function populateTakeoffControls() {
   if (!els.takeoffProject) return;
-  const projectValue = els.takeoffProject.value || state.activeProjectId;
-  els.takeoffProject.innerHTML = state.projects.filter((project) => !project.archived).map((project) => (
-    `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`
-  )).join("");
-  els.takeoffProject.value = state.projects.some((project) => project.id === projectValue && !project.archived) ? projectValue : state.activeProjectId;
+  const project = activeProject();
+  els.takeoffProject.innerHTML = `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`;
+  els.takeoffProject.value = project.id;
+  els.takeoffProject.disabled = true;
   const providerValue = els.takeoffProvider.value;
   els.takeoffProvider.innerHTML = `<option value="">No default provider</option>${state.adminLists.suppliers.map((provider) => `<option value="${escapeHtml(provider)}">${escapeHtml(provider)}</option>`).join("")}`;
   if (state.adminLists.suppliers.includes(providerValue)) els.takeoffProvider.value = providerValue;
@@ -8451,8 +8473,10 @@ function renderDistributionContacts() {
 
 function renderDocuments() {
   if (!els.templateList) return;
-  const selectedProjectId = clean(els.documentProject.value) || state.activeProjectId;
-  els.documentProject.innerHTML = state.projects.map((project) => `<option value="${escapeHtml(project.id)}" ${project.id === selectedProjectId ? "selected" : ""}>${escapeHtml(project.name)}${project.archived ? " (Archived)" : ""}</option>`).join("");
+  const selectedProjectId = state.activeProjectId;
+  els.documentProject.innerHTML = `<option value="${escapeHtml(selectedProjectId)}">${escapeHtml(activeProject().name)}</option>`;
+  els.documentProject.value = selectedProjectId;
+  els.documentProject.disabled = true;
   els.projectTemplate.innerHTML = `<option value="">No form assigned</option>${state.documentTemplates.map((template) => `<option value="${escapeHtml(template.id)}">${escapeHtml(template.name)}</option>`).join("")}`;
   fillProjectTemplateForm();
   renderDistributionContacts();
@@ -8470,6 +8494,7 @@ function renderDocuments() {
 }
 
 function render() {
+  renderProjectHub();
   renderDashboard();
   renderLog();
   renderProcurement();
@@ -8951,6 +8976,17 @@ async function init() {
     saveCurrentProjectRows();
     loadProject(els.projectSelect.value);
   });
+  els.switchProject.addEventListener("click", showProjectHub);
+  els.projectHubSearch.addEventListener("input", renderProjectHub);
+  els.projectHubGrid.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-open-project-workspace]");
+    if (button) openProjectWorkspace(button.dataset.openProjectWorkspace);
+  });
+  els.projectHubSignOut.addEventListener("click", async () => {
+    await state.supabaseClient.auth.signOut();
+    sessionStorage.removeItem(ACTIVE_WORKSPACE_SESSION_KEY);
+    location.reload();
+  });
 
   els.projectForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -9004,6 +9040,13 @@ async function init() {
   render();
   setAdminSection(initialAdminSection);
   setView(initialView);
+  const workspaceProjectId = sessionStorage.getItem(ACTIVE_WORKSPACE_SESSION_KEY);
+  if (workspaceProjectId && state.projects.some((project) => project.id === workspaceProjectId && !project.archived)) {
+    if (workspaceProjectId !== state.activeProjectId) loadProject(workspaceProjectId);
+    els.projectHub.hidden = true;
+  } else {
+    showProjectHub();
+  }
 }
 
 init().catch((error) => {
