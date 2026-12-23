@@ -2583,6 +2583,7 @@ function specificationTitleNearLine(lines, lineIndex, inlineTitle = "") {
       if (!value || !/[A-Z]/i.test(value)) return false;
       if (/^(?:PAGE\s*)?[A-Z]?\d+(?:[-.][A-Z]?\d+)*$/i.test(value)) return false;
       if (/^(?:PART|SECTION|ARTICLE)\s+\d+/i.test(value)) return false;
+      if (/^S\s*E\s*C\s*T\s*I\s*O\s*N\b/i.test(value)) return false;
       return true;
     })
     .map((candidate) => ({
