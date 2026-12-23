@@ -1,4 +1,5 @@
 const DATA_URL = "./workbook-data.json";
+const PRODUCTION_APP_URL = "https://www.neearthprojectmanagement.com/";
 
 const FIELD = {
   drawing: "DRAWING #",
@@ -1095,7 +1096,15 @@ function hideAuthGate() {
 function recoveryLinkIsActive() {
   const query = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
-  return query.get("type") === "recovery" || hash.get("type") === "recovery";
+  return query.get("type") === "recovery"
+    || hash.get("type") === "recovery"
+    || (hash.has("access_token") && hash.has("refresh_token"));
+}
+
+function passwordRecoveryRedirectUrl() {
+  return ["localhost", "127.0.0.1"].includes(location.hostname)
+    ? `${location.origin}${location.pathname}`
+    : PRODUCTION_APP_URL;
 }
 
 function showPasswordResetForm(message = "") {
@@ -1174,7 +1183,7 @@ function bindAuthentication() {
     }
     els.authMessage.textContent = "Sending password reset email...";
     const { error } = await state.supabaseClient.auth.resetPasswordForEmail(clean(els.authEmail.value), {
-      redirectTo: `${location.origin}${location.pathname}`,
+      redirectTo: passwordRecoveryRedirectUrl(),
     });
     els.authMessage.textContent = error
       ? error.message
