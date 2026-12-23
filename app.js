@@ -6271,16 +6271,16 @@ function genericReportDefinition() {
 
   if (reportType === "submittal-log") {
     const selectedProjects = selectedReportProjects();
-    const projectById = new Map(selectedProjects.map((project) => [project.id, project]));
     const selectedProvider = clean(els.reportProvider.value || "all");
-    const rows = selectedProjects
-      .flatMap((project) => submittalParentRecordsForProject(project))
-      .map((record) => {
-        const project = projectById.get(record.projectId);
-        const projectRows = loadRowsForProject(project);
+    const rows = selectedProjects.flatMap((project) => {
+      const records = submittalParentRecordsForProject(project);
+      const projectRows = loadRowsForProject(project);
+      const representedRowKeys = new Set(records.flatMap((record) => record.rowKeys || []));
+      const submittedRows = records.map((record) => {
         const childKeySet = new Set(record.rowKeys || []);
         const childRows = projectRows.filter((row) => childKeySet.has(rowKey(row)));
         const providers = uniqueSorted(childRows.map((row) => clean(row[FIELD.provider]) || "No provider"));
+        const responsibleParties = uniqueSorted(childRows.map((row) => clean(row[FIELD.neemResponsibleParty])).filter(Boolean));
         const approvedSerials = childRows.map((row) => reportNumeric(row[FIELD.submittalReturnActual])).filter((value) => value !== null);
         const approvedDate = approvedSerials.length ? excelDate(Math.max(...approvedSerials)) : "";
         const submittedDate = record.sentAt
@@ -6290,30 +6290,62 @@ function genericReportDefinition() {
         return {
           submittalId: record.id,
           providers,
+          submitted: Boolean(submittedDate),
+          approved: Boolean(approvedDate),
           createdAt: record.sentAt || record.createdAt || "",
+          sortKey: `${specification.number}\u0000${clean(record.number)}`,
           cells: [
-            project.name,
             clean(record.number),
             specification.number,
-            specification.title || clean(record.description),
+            clean(record.title || record.description) || specification.title,
+            providers.join(", "),
+            responsibleParties.join(", "),
             submittedDate,
             approvedDate,
             approvedDate ? "Approved" : clean(record.status) || "Draft",
             childRows.length,
           ],
         };
-      })
+      });
+      const unsubmittedRows = projectRows
+        .filter((row) => !representedRowKeys.has(rowKey(row)) && !itemHasBeenSubmitted(project, row))
+        .map((row) => {
+          const provider = clean(row[FIELD.provider]) || "No provider";
+          const specification = specificationParts(row[FIELD.spec]);
+          return {
+            providers: [provider],
+            submitted: false,
+            approved: false,
+            createdAt: "",
+            sortKey: `${specification.number}\u0000${reportItemLabel(row)}`,
+            className: row[FIELD.critical] ? "report-discrepancy" : "",
+            cells: [
+              "",
+              specification.number,
+              reportItemLabel(row),
+              provider,
+              clean(row[FIELD.neemResponsibleParty]),
+              "",
+              "",
+              "Not Submitted",
+              1,
+            ],
+          };
+        });
+      return [...submittedRows, ...unsubmittedRows];
+    })
       .filter((line) => selectedProvider === "all" || line.providers.includes(selectedProvider))
-      .sort((a, b) => clean(b.createdAt).localeCompare(clean(a.createdAt)));
+      .sort((a, b) => clean(a.sortKey).localeCompare(clean(b.sortKey)));
     return {
       title: `Submittal Log - ${suffix}`,
-      headers: ["Project", "Submittal #", "Specification Section", "Specification Description", "Submitted Date", "Approved Date", "Status", "Items"],
+      headers: ["Submittal #", "Specification Section", "Description / Item", "Provider", "NEEM Responsible Party", "Submitted Date", "Approved Date", "Status", "Items"],
       rows,
       summaries: [
-        ["Submittals", rows.length],
-        ["Submitted", rows.filter((line) => clean(line.cells[4])).length],
-        ["Approved", rows.filter((line) => clean(line.cells[5])).length],
-        ["Awaiting Approval", rows.filter((line) => clean(line.cells[4]) && !clean(line.cells[5])).length],
+        ["Report Lines", rows.length],
+        ["Submitted", rows.filter((line) => line.submitted).length],
+        ["Not Submitted", rows.filter((line) => !line.submitted).length],
+        ["Approved", rows.filter((line) => line.approved).length],
+        ["Awaiting Approval", rows.filter((line) => line.submitted && !line.approved).length],
       ],
     };
   }
@@ -6585,7 +6617,7 @@ function renderPoInvoiceReport() {
 function genericReportTableRows(definition) {
   return definition.rows.map((line) => `
     <tr class="${escapeHtml(line.className || "")} ${line.submittalId ? "submittal-parent-row" : ""}" ${line.submittalId ? `data-submittal-parent-id="${escapeHtml(line.submittalId)}" tabindex="0"` : ""}>
-      ${line.cells.map((cell, index) => `<td>${line.submittalId && index === 1 ? `<button class="submittal-parent-link" type="button">${escapeHtml(cell ?? "")}</button>` : escapeHtml(cell ?? "")}</td>`).join("")}
+      ${line.cells.map((cell, index) => `<td>${line.submittalId && index === 0 ? `<button class="submittal-parent-link" type="button">${escapeHtml(cell ?? "")}</button>` : escapeHtml(cell ?? "")}</td>`).join("")}
     </tr>
   `).join("");
 }
