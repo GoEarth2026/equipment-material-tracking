@@ -7964,6 +7964,43 @@ function specificationSectionIndex(pages) {
   return sections;
 }
 
+async function createSpecificationSectionPdfs(sourceBytes, documentPath, sections, onProgress = () => {}) {
+  if (!window.PDFLib?.PDFDocument) throw new Error("PDF splitting tools are not loaded. Refresh the app and try again.");
+  const source = await PDFLib.PDFDocument.load(sourceBytes);
+  const created = [];
+  for (let index = 0; index < sections.length; index += 1) {
+    const section = sections[index];
+    onProgress(index + 1, sections.length, section);
+    const sectionPdf = await PDFLib.PDFDocument.create();
+    const firstPage = Math.max(0, section.startPage - 1);
+    const lastPage = Math.min(source.getPageCount() - 1, section.endPage - 1);
+    const pageIndexes = Array.from({ length: lastPage - firstPage + 1 }, (_, offset) => firstPage + offset);
+    const copiedPages = await sectionPdf.copyPages(source, pageIndexes);
+    copiedPages.forEach((page) => sectionPdf.addPage(page));
+    const bytes = await sectionPdf.save();
+    const basePath = documentPath.replace(/\.pdf$/i, "");
+    const path = `${basePath}-sections/${safeFileName(`${section.number}-${section.title}`)}.pdf`;
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const { error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).upload(path, blob, {
+      contentType: "application/pdf",
+      upsert: true,
+    });
+    if (error) throw error;
+    created.push({ ...section, path, size: blob.size });
+  }
+  return created;
+}
+
+async function buildSpecificationSections(document, sourceBytes = null) {
+  const bytes = sourceBytes || await signedStorageBytes(document.path, `The specification "${document.title}"`);
+  const pages = await searchablePdfPages(new File([bytes], document.fileName || "specifications.pdf", { type: "application/pdf" }));
+  const sections = specificationSectionIndex(pages);
+  if (!sections.length) throw new Error("No searchable specification section headings were detected. Scanned specifications require OCR before they can be separated automatically.");
+  return createSpecificationSectionPdfs(bytes, document.path, sections, (current, total, section) => {
+    els.projectDocumentStatus.textContent = `Creating section ${current} of ${total}: ${section.number} ${section.title}`;
+  });
+}
+
 async function uploadProjectDocument(event) {
   event.preventDefault();
   if (!requireSharedEditing()) return;
@@ -7981,16 +8018,27 @@ async function uploadProjectDocument(event) {
   try {
     let sections = [];
     let indexingMessage = "";
+    const sourceBytes = await file.arrayBuffer();
     if (type === "specifications") {
-      const pages = await searchablePdfPages(file);
+      const pages = await searchablePdfPages(new File([sourceBytes], file.name, { type: "application/pdf" }));
       sections = specificationSectionIndex(pages);
       indexingMessage = sections.length
-        ? `${sections.length} specification sections indexed.`
+        ? `${sections.length} specification sections found.`
         : "No searchable section headings were detected. The complete PDF is still available.";
     }
     els.projectDocumentStatus.textContent = "Uploading document...";
     const { error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).upload(path, file, { contentType: "application/pdf", upsert: false });
     if (error) throw error;
+    if (type === "specifications" && sections.length) {
+      try {
+        sections = await createSpecificationSectionPdfs(sourceBytes, path, sections, (current, total, section) => {
+          els.projectDocumentStatus.textContent = `Creating section ${current} of ${total}: ${section.number} ${section.title}`;
+        });
+        indexingMessage = `${sections.length} separate specification section PDFs created.`;
+      } catch (splitError) {
+        indexingMessage = `The complete PDF was uploaded, but its section files could not all be created: ${splitError.message}`;
+      }
+    }
     state.projectDocuments.unshift({
       id,
       projectId: state.activeProjectId,
@@ -8014,19 +8062,39 @@ async function uploadProjectDocument(event) {
   }
 }
 
+async function splitExistingSpecificationDocument(documentId) {
+  if (!requireSharedEditing()) return;
+  const document = state.projectDocuments.find((item) => item.id === documentId && item.type === "specifications" && !item.deletedAt);
+  if (!document) return;
+  els.projectDocumentStatus.textContent = `Reading ${document.title}...`;
+  try {
+    document.sections = await buildSpecificationSections(document);
+    document.updatedAt = new Date().toISOString();
+    queueSharedSave();
+    renderProjectDocuments();
+    els.projectDocumentStatus.textContent = `${document.sections.length} separate specification section PDFs created.`;
+  } catch (error) {
+    els.projectDocumentStatus.textContent = `The specification could not be separated: ${error.message}`;
+  }
+}
+
 async function openProjectDocument(documentId, pageNumber = 1) {
   const document = state.projectDocuments.find((item) => item.id === documentId && !item.deletedAt);
   if (!document) return;
-  const { data, error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).createSignedUrl(document.path, 600);
+  const section = (document.sections || []).find((item) => String(item.startPage) === String(pageNumber));
+  const filePath = section?.path || document.path;
+  const { data, error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).createSignedUrl(filePath, 600);
   if (error || !data?.signedUrl) return alert(`The document could not be opened: ${error?.message || "signed link unavailable"}`);
-  window.open(`${data.signedUrl}#page=${Math.max(1, Number(pageNumber) || 1)}`, "_blank", "noopener");
+  const pageFragment = section?.path ? "" : `#page=${Math.max(1, Number(pageNumber) || 1)}`;
+  window.open(`${data.signedUrl}${pageFragment}`, "_blank", "noopener");
 }
 
 async function removeProjectDocument(documentId) {
   if (!requireSharedEditing()) return;
   const document = state.projectDocuments.find((item) => item.id === documentId && !item.deletedAt);
   if (!document || !confirm(`Remove "${document.title}" from this project?`)) return;
-  const { error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).remove([document.path]);
+  const paths = [document.path, ...(document.sections || []).map((section) => section.path).filter(Boolean)];
+  const { error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).remove(paths);
   if (error) return alert(`The document could not be removed: ${error.message}`);
   document.deletedAt = new Date().toISOString();
   document.updatedAt = document.deletedAt;
@@ -8043,11 +8111,12 @@ function renderProjectDocuments() {
     const records = documents.filter((item) => item.type === type);
     return `<section class="panel project-document-group"><div class="section-heading"><h3>${labels[type]}</h3><span>${records.length}</span></div>
       ${records.map((document) => `<article class="project-document-card">
-        <div class="project-document-card-header"><div><h4>${escapeHtml(document.title)}</h4><p>${escapeHtml(document.fileName)} · ${escapeHtml(fileSizeLabel(document.size))}</p></div><div class="admin-row-actions"><button class="ghost-button" type="button" data-open-project-document="${escapeHtml(document.id)}">Open Full PDF</button><button class="icon-row-button danger" type="button" data-remove-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>×</button></div></div>
-        ${type === "specifications" ? `<div class="specification-section-index">${(document.sections || []).map((section) => `<button type="button" data-open-project-document="${escapeHtml(document.id)}" data-document-page="${section.startPage}"><strong>${escapeHtml(section.number)}</strong><span>${escapeHtml(section.title)}</span><small>Pages ${section.startPage}-${section.endPage}</small></button>`).join("") || `<p class="empty">No searchable section headings were detected. Open the full PDF to view this specification.</p>`}</div>` : ""}
+        <div class="project-document-card-header"><div><h4>${escapeHtml(document.title)}</h4><p>${escapeHtml(document.fileName)} · ${escapeHtml(fileSizeLabel(document.size))}</p></div><div class="admin-row-actions"><button class="ghost-button" type="button" data-open-project-document="${escapeHtml(document.id)}">Open Full PDF</button>${type === "specifications" && (!(document.sections || []).length || (document.sections || []).some((section) => !section.path)) ? `<button class="ghost-button" type="button" data-split-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>Create Section PDFs</button>` : ""}<button class="icon-row-button danger" type="button" data-remove-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>×</button></div></div>
+        ${type === "specifications" ? `<div class="specification-section-index">${(document.sections || []).map((section) => `<button type="button" data-open-project-document="${escapeHtml(document.id)}" data-document-page="${section.startPage}"><strong>${escapeHtml(section.number)}</strong><span>${escapeHtml(section.title)}</span><small>${section.path ? "Separate PDF" : "Open at"} · Pages ${section.startPage}-${section.endPage}</small></button>`).join("") || `<p class="empty">No searchable section headings were detected. Open the full PDF to view this specification.</p>`}</div>` : ""}
       </article>`).join("") || `<p class="empty">No ${labels[type].toLowerCase()} uploaded.</p>`}</section>`;
   }).join("");
   els.projectDocumentList.querySelectorAll("[data-open-project-document]").forEach((button) => button.addEventListener("click", () => openProjectDocument(button.dataset.openProjectDocument, button.dataset.documentPage)));
+  els.projectDocumentList.querySelectorAll("[data-split-project-document]").forEach((button) => button.addEventListener("click", () => splitExistingSpecificationDocument(button.dataset.splitProjectDocument)));
   els.projectDocumentList.querySelectorAll("[data-remove-project-document]").forEach((button) => button.addEventListener("click", () => removeProjectDocument(button.dataset.removeProjectDocument)));
   updateSharedEditingControls();
 }
