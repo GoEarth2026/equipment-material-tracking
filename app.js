@@ -7951,10 +7951,10 @@ function specificationSectionIndex(pages) {
     if (!number) return;
     let title = cleanSpecificationTitle(match[2]);
     if (!title && page.lines[lineIndex + 1]) title = cleanSpecificationTitle(page.lines[lineIndex + 1]);
-    const nearbyLines = page.lines.slice(lineIndex, lineIndex + 30);
+    const nearbyLines = page.lines.slice(lineIndex, lineIndex + 60);
     const hasPartOne = nearbyLines.some((nearbyLine) => /^\s*PART\s+1\b/i.test(nearbyLine));
     if (!occurrences.has(number)) occurrences.set(number, []);
-    occurrences.get(number).push({ pageNumber: page.pageNumber, title, hasPartOne, explicitSection: /^\s*SECTION\b/i.test(line) });
+    occurrences.get(number).push({ pageNumber: page.pageNumber, lineIndex, title, hasPartOne, explicitSection: /^\s*SECTION\b/i.test(line) });
     pageSignals.get(page.pageNumber).sectionNumbers.add(number);
   }));
   const sections = [...occurrences.entries()].map(([number, matches]) => {
@@ -7967,7 +7967,12 @@ function specificationSectionIndex(pages) {
     }).sort((a, b) => b.score - a.score || a.pageNumber - b.pageNumber);
     const genuinePages = rankedPages.filter((match) => !match.isTocPage);
     if (!genuinePages.length) return null;
-    const start = genuinePages[0];
+    const structuredOpenings = genuinePages.filter((match) => match.hasPartOne);
+    const headingOpenings = uniquePages.length > 1
+      ? genuinePages.filter((match) => match.explicitSection && match.lineIndex <= 12)
+      : [];
+    const start = structuredOpenings[0] || headingOpenings[0];
+    if (!start) return null;
     const bestTitle = [start, ...rankedPages]
       .filter((match) => !match.isTocPage && match.title)
       .map((match) => match.title)
