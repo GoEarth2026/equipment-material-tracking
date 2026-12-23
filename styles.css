@@ -2735,6 +2735,111 @@ dd {
   opacity: 0.3;
 }
 
+.project-documents-layout,
+.project-document-groups {
+  display: grid;
+  gap: 16px;
+}
+
+.project-document-upload,
+.project-document-group {
+  padding: 18px;
+}
+
+.project-document-form {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.7fr) minmax(220px, 1fr) minmax(240px, 1.2fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.project-document-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.project-document-form input,
+.project-document-form select {
+  min-height: 42px;
+  width: 100%;
+}
+
+.project-document-status {
+  min-height: 20px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.project-document-card {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.project-document-card:first-of-type {
+  border-top: 0;
+}
+
+.project-document-card-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: start;
+}
+
+.project-document-card h4,
+.project-document-card p {
+  margin: 0;
+}
+
+.project-document-card p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.specification-section-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.specification-section-index button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  min-height: 68px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.specification-section-index button:hover {
+  border-color: var(--accent);
+  background: #fff8f1;
+}
+
+.specification-section-index strong {
+  grid-row: 1 / span 2;
+  color: var(--accent);
+}
+
+.specification-section-index span {
+  font-weight: 750;
+}
+
+.specification-section-index small {
+  color: var(--muted);
+}
+
 @media (max-width: 1080px) {
   .app-shell {
     grid-template-columns: 1fr;
@@ -2763,6 +2868,7 @@ dd {
   }
 
   .documents-layout,
+  .project-document-form,
   .takeoff-control-grid,
   .document-upload-form,
   .project-template-form,
@@ -2801,6 +2907,10 @@ dd {
 
   .delivery-dialog-grid {
     grid-template-columns: 1fr;
+  }
+
+  .project-document-card-header {
+    flex-direction: column;
   }
 }
 

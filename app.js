@@ -77,6 +77,7 @@ const state = {
   supplierAliases: {},
   categoryAliases: {},
   documentTemplates: [],
+  projectDocuments: [],
   deletedDocumentTemplateIds: [],
   submittals: [],
   pricingRequests: [],
@@ -113,7 +114,7 @@ const state = {
   },
 };
 
-const VALID_VIEWS = new Set(["dashboard", "log", "procurement", "purchasing", "reports", "takeoff", "import", "help", "development", "admin"]);
+const VALID_VIEWS = new Set(["dashboard", "log", "procurement", "documents", "purchasing", "reports", "takeoff", "import", "help", "development", "admin"]);
 const VALID_ADMIN_SECTIONS = new Set(["projects", "lists", "submittals", "access"]);
 const ADMIN_SECTION_PREF_KEY = "equipmentMaterialAdminSection";
 const LOG_PAGE_SIZE_PREF_KEY = "equipmentMaterialLogPageSize";
@@ -263,6 +264,13 @@ const els = {
   logPageNumber: document.querySelector("#logPageNumber"),
   logNextPage: document.querySelector("#logNextPage"),
   procurementBoard: document.querySelector("#procurementBoard"),
+  projectDocumentForm: document.querySelector("#projectDocumentForm"),
+  projectDocumentType: document.querySelector("#projectDocumentType"),
+  projectDocumentTitle: document.querySelector("#projectDocumentTitle"),
+  projectDocumentFile: document.querySelector("#projectDocumentFile"),
+  projectDocumentStatus: document.querySelector("#projectDocumentStatus"),
+  projectDocumentCount: document.querySelector("#projectDocumentCount"),
+  projectDocumentList: document.querySelector("#projectDocumentList"),
   reportType: document.querySelector("#reportTypeSelect"),
   reportGroupControl: document.querySelector("#reportGroupControl"),
   reportGroup: document.querySelector("#reportGroupSelect"),
@@ -737,6 +745,8 @@ function mergeSharedState(currentState, existingState = {}) {
     },
     documentTemplates: mergeRecordsById(currentState.documentTemplates, existingState.documentTemplates)
       .filter((template) => !deletedDocumentTemplateIds.includes(template.id)),
+    projectDocuments: mergeRecordsById(currentState.projectDocuments, existingState.projectDocuments)
+      .sort((a, b) => clean(b.updatedAt || b.createdAt).localeCompare(clean(a.updatedAt || a.createdAt))),
     deletedDocumentTemplateIds,
     submittals: mergeRecordsById(currentState.submittals, existingState.submittals)
       .sort((a, b) => clean(b.createdAt).localeCompare(clean(a.createdAt))),
@@ -924,6 +934,9 @@ function updateSharedEditingControls() {
     els.importFile,
     els.importMode,
     els.specTocFile,
+    els.projectDocumentType,
+    els.projectDocumentTitle,
+    els.projectDocumentFile,
     els.developmentNoteInput,
     els.developmentNoteInitials,
     els.userInitialsInput,
@@ -972,6 +985,7 @@ function updateSharedEditingControls() {
     els.deliveryForm?.querySelector("button[type='submit']"),
     els.bulkNoteForm?.querySelector("button[type='submit']"),
     els.submittalForm?.querySelector("button[type='submit']"),
+    els.projectDocumentForm?.querySelector("button[type='submit']"),
   ].filter(Boolean).forEach((button) => {
     button.disabled = disabled;
   });
@@ -1034,6 +1048,7 @@ function collectSharedState() {
     supplierAliases: state.supplierAliases,
     categoryAliases: state.categoryAliases,
     documentTemplates: state.documentTemplates,
+    projectDocuments: state.projectDocuments,
     deletedDocumentTemplateIds: state.deletedDocumentTemplateIds,
     submittals: state.submittals,
     pricingRequests: state.pricingRequests,
@@ -1054,6 +1069,7 @@ function restorePendingSharedSave() {
     supplierAliases: state.supplierAliases,
     categoryAliases: state.categoryAliases,
     documentTemplates: state.documentTemplates,
+    projectDocuments: state.projectDocuments,
     deletedDocumentTemplateIds: state.deletedDocumentTemplateIds,
     submittals: state.submittals,
     pricingRequests: state.pricingRequests,
@@ -1068,6 +1084,7 @@ function restorePendingSharedSave() {
   state.supplierAliases = merged.supplierAliases || state.supplierAliases;
   state.categoryAliases = merged.categoryAliases || state.categoryAliases;
   state.documentTemplates = merged.documentTemplates || state.documentTemplates;
+  state.projectDocuments = merged.projectDocuments || state.projectDocuments;
   state.deletedDocumentTemplateIds = merged.deletedDocumentTemplateIds || state.deletedDocumentTemplateIds;
   state.submittals = merged.submittals || state.submittals;
   state.pricingRequests = merged.pricingRequests || state.pricingRequests;
@@ -1266,6 +1283,7 @@ async function loadSharedState() {
       state.supplierAliases = shared.supplierAliases || {};
       state.categoryAliases = shared.categoryAliases || {};
       state.documentTemplates = Array.isArray(shared.documentTemplates) ? shared.documentTemplates : [];
+      state.projectDocuments = Array.isArray(shared.projectDocuments) ? shared.projectDocuments : [];
       state.deletedDocumentTemplateIds = Array.isArray(shared.deletedDocumentTemplateIds) ? shared.deletedDocumentTemplateIds : [];
       state.submittals = Array.isArray(shared.submittals) ? shared.submittals : [];
       state.pricingRequests = Array.isArray(shared.pricingRequests) ? shared.pricingRequests : [];
@@ -1320,6 +1338,7 @@ async function maybeMigrateLocalStorageToSupabase() {
     state.supplierAliases = localState.supplierAliases || {};
     state.categoryAliases = localState.categoryAliases || {};
     state.documentTemplates = localState.documentTemplates || [];
+    state.projectDocuments = localState.projectDocuments || [];
     state.deletedDocumentTemplateIds = localState.deletedDocumentTemplateIds || [];
     state.submittals = localState.submittals || [];
     state.pricingRequests = localState.pricingRequests || [];
@@ -1394,6 +1413,7 @@ async function saveSharedState() {
     state.rowsByProject = mergedState.rowsByProject || state.rowsByProject;
     state.deletedRowsByProject = mergedState.deletedRowsByProject || state.deletedRowsByProject;
     state.documentTemplates = mergedState.documentTemplates || state.documentTemplates;
+    state.projectDocuments = mergedState.projectDocuments || state.projectDocuments;
     state.deletedDocumentTemplateIds = mergedState.deletedDocumentTemplateIds || state.deletedDocumentTemplateIds;
     state.submittals = mergedState.submittals || state.submittals;
     state.pricingRequests = mergedState.pricingRequests || state.pricingRequests;
@@ -1514,6 +1534,7 @@ function collectLocalStorageSharedState() {
     supplierAliases: {},
     categoryAliases: {},
     documentTemplates: [],
+    projectDocuments: [],
     deletedDocumentTemplateIds: [],
     submittals: [],
     developmentNotes: safeJsonParse(localStorage.getItem(DEVELOPMENT_NOTES_PREF_KEY), []),
@@ -7892,6 +7913,145 @@ function fillProjectTemplateForm() {
   els.submittalEngineerAddress.value = clean(settings.engineerAddress);
 }
 
+async function searchablePdfPages(file) {
+  if (!window.pdfjsLib?.getDocument) throw new Error("PDF reader is not loaded. Refresh the app and try again.");
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pages = [];
+  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+    const page = await pdf.getPage(pageNumber);
+    const content = await page.getTextContent();
+    const lines = [];
+    const grouped = new Map();
+    content.items.forEach((item) => {
+      const y = Math.round((item.transform?.[5] || 0) / 3) * 3;
+      if (!grouped.has(y)) grouped.set(y, []);
+      grouped.get(y).push({ x: item.transform?.[4] || 0, text: item.str });
+    });
+    [...grouped.entries()].sort((a, b) => b[0] - a[0]).forEach(([, items]) => {
+      const line = clean(items.sort((a, b) => a.x - b.x).map((item) => item.text).join(" "));
+      if (line) lines.push(line);
+    });
+    pages.push({ pageNumber, lines });
+  }
+  return pages;
+}
+
+function specificationSectionIndex(pages) {
+  const occurrences = new Map();
+  const sectionsPerPage = new Map();
+  pages.forEach((page) => page.lines.forEach((line, lineIndex) => {
+    const match = line.match(/^\s*(?:SECTION\s+)?((?:\d\s*){5,6}(?:\s*\.\s*\d\s*\d)?)\s*(.*)$/i);
+    if (!match) return;
+    const number = normalizeSpecificationNumber(match[1]);
+    if (!number) return;
+    let title = cleanSpecificationTitle(match[2]);
+    if (!title && page.lines[lineIndex + 1]) title = cleanSpecificationTitle(page.lines[lineIndex + 1]);
+    if (!occurrences.has(number)) occurrences.set(number, []);
+    occurrences.get(number).push({ pageNumber: page.pageNumber, title });
+    if (!sectionsPerPage.has(page.pageNumber)) sectionsPerPage.set(page.pageNumber, new Set());
+    sectionsPerPage.get(page.pageNumber).add(number);
+  }));
+  const sections = [...occurrences.entries()].map(([number, matches]) => {
+    const uniquePages = [...new Map(matches.map((match) => [match.pageNumber, match])).values()];
+    const start = uniquePages.find((match) => (sectionsPerPage.get(match.pageNumber)?.size || 0) <= 2) || uniquePages[0];
+    const bestTitle = uniquePages.map((match) => match.title).filter(Boolean).sort((a, b) => b.length - a.length)[0] || "Specification Section";
+    return { number, title: bestTitle, startPage: start.pageNumber, endPage: start.pageNumber };
+  }).sort((a, b) => a.startPage - b.startPage || a.number.localeCompare(b.number, undefined, { numeric: true }));
+  sections.forEach((section, index) => {
+    section.endPage = index < sections.length - 1 ? Math.max(section.startPage, sections[index + 1].startPage - 1) : pages.length;
+  });
+  return sections;
+}
+
+async function uploadProjectDocument(event) {
+  event.preventDefault();
+  if (!requireSharedEditing()) return;
+  const file = els.projectDocumentFile.files?.[0];
+  if (!file || !file.name.toLowerCase().endsWith(".pdf")) {
+    els.projectDocumentStatus.textContent = "Select a PDF document.";
+    return;
+  }
+  const type = els.projectDocumentType.value;
+  const id = storageRecordId("project-document");
+  const path = `project-documents/${state.activeProjectId}/${id}/${safeFileName(file.name.replace(/\.pdf$/i, ""))}.pdf`;
+  const button = els.projectDocumentForm.querySelector("button[type='submit']");
+  button.disabled = true;
+  els.projectDocumentStatus.textContent = type === "specifications" ? "Reading specification sections..." : "Preparing document...";
+  try {
+    let sections = [];
+    let indexingMessage = "";
+    if (type === "specifications") {
+      const pages = await searchablePdfPages(file);
+      sections = specificationSectionIndex(pages);
+      indexingMessage = sections.length
+        ? `${sections.length} specification sections indexed.`
+        : "No searchable section headings were detected. The complete PDF is still available.";
+    }
+    els.projectDocumentStatus.textContent = "Uploading document...";
+    const { error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).upload(path, file, { contentType: "application/pdf", upsert: false });
+    if (error) throw error;
+    state.projectDocuments.unshift({
+      id,
+      projectId: state.activeProjectId,
+      type,
+      title: clean(els.projectDocumentTitle.value) || file.name.replace(/\.pdf$/i, ""),
+      fileName: file.name,
+      path,
+      size: file.size,
+      sections,
+      createdAt: new Date().toISOString(),
+      createdBy: actorLabel(),
+    });
+    els.projectDocumentForm.reset();
+    queueSharedSave();
+    renderProjectDocuments();
+    els.projectDocumentStatus.textContent = `Upload complete. ${indexingMessage}`.trim();
+  } catch (error) {
+    els.projectDocumentStatus.textContent = `The document could not be uploaded: ${error.message}`;
+  } finally {
+    button.disabled = !canEditSharedData();
+  }
+}
+
+async function openProjectDocument(documentId, pageNumber = 1) {
+  const document = state.projectDocuments.find((item) => item.id === documentId && !item.deletedAt);
+  if (!document) return;
+  const { data, error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).createSignedUrl(document.path, 600);
+  if (error || !data?.signedUrl) return alert(`The document could not be opened: ${error?.message || "signed link unavailable"}`);
+  window.open(`${data.signedUrl}#page=${Math.max(1, Number(pageNumber) || 1)}`, "_blank", "noopener");
+}
+
+async function removeProjectDocument(documentId) {
+  if (!requireSharedEditing()) return;
+  const document = state.projectDocuments.find((item) => item.id === documentId && !item.deletedAt);
+  if (!document || !confirm(`Remove "${document.title}" from this project?`)) return;
+  const { error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).remove([document.path]);
+  if (error) return alert(`The document could not be removed: ${error.message}`);
+  document.deletedAt = new Date().toISOString();
+  document.updatedAt = document.deletedAt;
+  queueSharedSave();
+  renderProjectDocuments();
+}
+
+function renderProjectDocuments() {
+  if (!els.projectDocumentList) return;
+  const documents = state.projectDocuments.filter((item) => item.projectId === state.activeProjectId && !item.deletedAt);
+  els.projectDocumentCount.textContent = `${documents.length} document${documents.length === 1 ? "" : "s"}`;
+  const labels = { plans: "Plans", specifications: "Specifications", other: "Other Project Documents" };
+  els.projectDocumentList.innerHTML = ["plans", "specifications", "other"].map((type) => {
+    const records = documents.filter((item) => item.type === type);
+    return `<section class="panel project-document-group"><div class="section-heading"><h3>${labels[type]}</h3><span>${records.length}</span></div>
+      ${records.map((document) => `<article class="project-document-card">
+        <div class="project-document-card-header"><div><h4>${escapeHtml(document.title)}</h4><p>${escapeHtml(document.fileName)} · ${escapeHtml(fileSizeLabel(document.size))}</p></div><div class="admin-row-actions"><button class="ghost-button" type="button" data-open-project-document="${escapeHtml(document.id)}">Open Full PDF</button><button class="icon-row-button danger" type="button" data-remove-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>×</button></div></div>
+        ${type === "specifications" ? `<div class="specification-section-index">${(document.sections || []).map((section) => `<button type="button" data-open-project-document="${escapeHtml(document.id)}" data-document-page="${section.startPage}"><strong>${escapeHtml(section.number)}</strong><span>${escapeHtml(section.title)}</span><small>Pages ${section.startPage}-${section.endPage}</small></button>`).join("") || `<p class="empty">No searchable section headings were detected. Open the full PDF to view this specification.</p>`}</div>` : ""}
+      </article>`).join("") || `<p class="empty">No ${labels[type].toLowerCase()} uploaded.</p>`}</section>`;
+  }).join("");
+  els.projectDocumentList.querySelectorAll("[data-open-project-document]").forEach((button) => button.addEventListener("click", () => openProjectDocument(button.dataset.openProjectDocument, button.dataset.documentPage)));
+  els.projectDocumentList.querySelectorAll("[data-remove-project-document]").forEach((button) => button.addEventListener("click", () => removeProjectDocument(button.dataset.removeProjectDocument)));
+  updateSharedEditingControls();
+}
+
 async function uploadDocumentTemplate(event) {
   event.preventDefault();
   if (!requireAdminEditing("upload submittal forms")) return;
@@ -8505,6 +8665,7 @@ function render() {
   renderHelpGuide();
   renderAdmin();
   renderDocuments();
+  renderProjectDocuments();
   renderSpecificationTocReview();
   renderAlerts();
   updateSharedEditingControls();
@@ -8521,6 +8682,7 @@ function renderView(view) {
   if (view === "import") renderSpecificationTocReview();
   if (view === "help") renderHelpGuide();
   if (view === "development") renderDevelopmentNotes();
+  if (view === "documents") renderProjectDocuments();
   if (view === "admin") {
     renderAdmin();
     renderDocuments();
@@ -8552,10 +8714,6 @@ function setAdminSection(section) {
 }
 
 function setView(view) {
-  if (view === "documents") {
-    setAdminSection("submittals");
-    view = "admin";
-  }
   if (!VALID_VIEWS.has(view)) view = "dashboard";
   state.activeView = view;
   localStorage.setItem("equipmentMaterialActiveView", view);
@@ -8574,6 +8732,7 @@ function setView(view) {
     procurement: "Procurement",
     purchasing: "Purchasing",
     reports: "Reports",
+    documents: "Documents",
     takeoff: "Takeoff Import",
     import: "Import Log",
     help: "User Guide & FAQ",
@@ -8589,7 +8748,7 @@ function setView(view) {
   if (els.tableScrollTop) {
     els.tableScrollTop.style.display = showColumnControls ? "block" : "none";
   }
-  document.querySelector(".filters").style.display = ["admin", "help", "development", "purchasing", "reports", "takeoff", "import"].includes(view) ? "none" : "grid";
+  document.querySelector(".filters").style.display = ["admin", "help", "development", "purchasing", "reports", "documents", "takeoff", "import"].includes(view) ? "none" : "grid";
   if (!showColumnControls) {
     closeColumnsDialog();
   }
@@ -8631,10 +8790,8 @@ async function init() {
   els.colorCodingSelect.value = state.colorCodingMode;
   state.filtered = state.rows;
   const requestedView = location.hash.slice(1) || localStorage.getItem("equipmentMaterialActiveView") || "dashboard";
-  const initialView = requestedView === "documents" ? "admin" : requestedView;
-  const initialAdminSection = requestedView === "documents"
-    ? "submittals"
-    : localStorage.getItem(ADMIN_SECTION_PREF_KEY) || "projects";
+  const initialView = requestedView;
+  const initialAdminSection = localStorage.getItem(ADMIN_SECTION_PREF_KEY) || "projects";
   try {
     const savedHiddenColumns = JSON.parse(localStorage.getItem(COLUMN_PREF_KEY) || "[]");
     state.hiddenColumns = new Set(savedHiddenColumns.filter((header) => allTableHeaders().includes(header)));
@@ -8938,6 +9095,7 @@ async function init() {
   els.bulkNoteClose.addEventListener("click", closeBulkNoteDialog);
 
   els.templateUploadForm.addEventListener("submit", uploadDocumentTemplate);
+  els.projectDocumentForm.addEventListener("submit", uploadProjectDocument);
   els.documentProject.addEventListener("change", () => {
     resetDistributionContactForm();
     renderDocuments();

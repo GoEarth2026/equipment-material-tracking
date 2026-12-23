@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Equipment &amp; Material Tracking</title>
-    <link rel="stylesheet" href="./styles.css?v=project-workspace1" />
+    <link rel="stylesheet" href="./styles.css?v=project-documents1" />
   </head>
   <body>
     <section class="auth-gate" id="authGate" hidden>
@@ -67,6 +67,7 @@
           <button class="nav-tab is-active" data-view="dashboard" type="button">Dashboard</button>
           <button class="nav-tab" data-view="log" type="button">Material Log</button>
           <button class="nav-tab" data-view="procurement" type="button">Procurement</button>
+          <button class="nav-tab" data-view="documents" type="button">Documents</button>
           <span class="nav-section-label">Purchasing</span>
           <button class="nav-tab" data-view="purchasing" type="button">Purchasing</button>
           <span class="nav-section-label">Analysis &amp; Data</span>
@@ -305,6 +306,22 @@
                 <tbody id="providerReportBody"></tbody>
               </table>
             </section>
+          </div>
+        </section>
+
+        <section class="view" id="documentsView">
+          <div class="project-documents-layout">
+            <section class="panel project-document-upload">
+              <div class="section-heading"><div><h3>Project Documents</h3><p class="meta">Upload plans, specifications, and supporting project files.</p></div><span id="projectDocumentCount"></span></div>
+              <form id="projectDocumentForm" class="project-document-form">
+                <label>Document Type<select id="projectDocumentType"><option value="plans">Plans</option><option value="specifications">Specifications</option><option value="other">Other Project Document</option></select></label>
+                <label>Document Title<input id="projectDocumentTitle" type="text" placeholder="Defaults to file name" /></label>
+                <label>File<input id="projectDocumentFile" type="file" accept=".pdf,application/pdf" required /></label>
+                <button class="ghost-button primary-action" type="submit">Upload Document</button>
+              </form>
+              <p class="project-document-status" id="projectDocumentStatus" aria-live="polite"></p>
+            </section>
+            <section class="project-document-groups" id="projectDocumentList"></section>
           </div>
         </section>
 
@@ -794,6 +811,6 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=project-workspace1"></script>
+    <script src="./app.js?v=project-documents1"></script>
   </body>
 </html>
