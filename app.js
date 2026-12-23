@@ -87,6 +87,7 @@ const state = {
   activePricingRequestId: "",
   selectedPricingAwardRows: new Set(),
   activePricingChangeOrder: null,
+  activePoIssueContext: null,
   submittalDraft: { rowKeys: [], attachments: [] },
   editingDistributionContactId: "",
   developmentNotes: [],
@@ -335,6 +336,18 @@ const els = {
   printPricingPoDetail: document.querySelector("#printPricingPoDetailButton"),
   pricingPoStatus: document.querySelector("#pricingPoStatus"),
   pricingPoHistory: document.querySelector("#pricingPoHistory"),
+  purchasingProgress: document.querySelector("#purchasingProgress"),
+  poIssueDialog: document.querySelector("#poIssueDialog"),
+  poIssueForm: document.querySelector("#poIssueForm"),
+  poIssueContext: document.querySelector("#poIssueContext"),
+  poIssueNumber: document.querySelector("#poIssueNumber"),
+  poIssueDate: document.querySelector("#poIssueDate"),
+  poIssueBody: document.querySelector("#poIssueBody"),
+  poIssueTotal: document.querySelector("#poIssueTotal"),
+  poIssueStatus: document.querySelector("#poIssueStatus"),
+  poIssueSubmit: document.querySelector("#poIssueSubmit"),
+  poIssueClose: document.querySelector("#poIssueClose"),
+  poIssueCancel: document.querySelector("#poIssueCancel"),
   takeoffProject: document.querySelector("#takeoffProjectSelect"),
   takeoffProvider: document.querySelector("#takeoffProviderSelect"),
   takeoffFile: document.querySelector("#takeoffFileInput"),
@@ -6154,6 +6167,31 @@ function savePricingQuoteField(rowKeyValue, field, value, updateSummary = true, 
   if (updateSummary) renderPricingSummary(request);
 }
 
+function syncPricingAwardsToMaterialLog(request, rowKeys) {
+  const now = new Date().toISOString();
+  let changed = false;
+  rowKeys.forEach((key) => {
+    const row = state.rows.find((item) => rowKey(item) === key);
+    const vendorId = request.awards?.[key];
+    const vendor = request.vendors.find((item) => item.id === vendorId);
+    if (!row || !vendor) return;
+    const quote = pricingQuote(request, vendorId, key);
+    const previousProvider = row[FIELD.provider];
+    const previousPrice = row[FIELD.unitPricePo];
+    row[FIELD.provider] = vendor.name;
+    if (quote.unitPrice !== "" && quote.unitPrice !== undefined) row[FIELD.unitPricePo] = quote.unitPrice;
+    row._updatedAt = now;
+    row._updatedBy = actorLabel();
+    row._fieldUpdatedAt = { ...(row._fieldUpdatedAt || {}), [FIELD.provider]: now, [FIELD.unitPricePo]: now };
+    if (previousProvider !== row[FIELD.provider]) recordActivity(row, FIELD.provider, previousProvider, row[FIELD.provider], "Purchasing award saved");
+    if (previousPrice !== row[FIELD.unitPricePo]) recordActivity(row, FIELD.unitPricePo, previousPrice, row[FIELD.unitPricePo], "Purchasing award saved");
+    changed = true;
+  });
+  if (!changed) return;
+  state.adminLists.suppliers = cleanSupplierList([...state.adminLists.suppliers, ...request.vendors.map((vendor) => vendor.name)]);
+  saveCurrentProjectRows();
+}
+
 function awardPricingItem(rowKeyValue, vendorId) {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
@@ -6162,6 +6200,7 @@ function awardPricingItem(rowKeyValue, vendorId) {
   request.awards ||= {};
   if (vendorId) request.awards[rowKeyValue] = vendorId;
   else delete request.awards[rowKeyValue];
+  if (vendorId) syncPricingAwardsToMaterialLog(request, [rowKeyValue]);
   request.updatedAt = new Date().toISOString();
   queueSharedSave();
   renderPurchasing();
@@ -6175,6 +6214,7 @@ function awardCompletePricingList() {
   if (!request || !vendorId) return alert("Select a vendor first.");
   if (!confirm(`Award all ${request.rowKeys.length} items to ${request.vendors.find((vendor) => vendor.id === vendorId)?.name || "this vendor"}? This will replace all current item-by-item awards for this Buyout Group.`)) return;
   request.awards = Object.fromEntries(request.rowKeys.map((key) => [key, vendorId]));
+  syncPricingAwardsToMaterialLog(request, request.rowKeys);
   request.updatedAt = new Date().toISOString();
   state.selectedPricingAwardRows.clear();
   queueSharedSave();
@@ -6194,10 +6234,69 @@ function awardSelectedPricingItems() {
   if (!confirm(`Award ${selectedKeys.length} selected item${selectedKeys.length === 1 ? "" : "s"} to ${vendor.name}?`)) return;
   request.awards ||= {};
   selectedKeys.forEach((key) => { request.awards[key] = vendorId; });
+  syncPricingAwardsToMaterialLog(request, selectedKeys);
   request.updatedAt = new Date().toISOString();
   state.selectedPricingAwardRows.clear();
   queueSharedSave();
   renderPurchasing();
+}
+
+function pendingPoLines(request, vendor) {
+  if (!request || !vendor) return [];
+  const rowsByKey = new Map(pricingRequestItems(request).map(({ row }) => [rowKey(row), row]));
+  return (request.rowKeys || []).filter((key) => request.awards?.[key] === vendor.id).map((key) => {
+    const row = rowsByKey.get(key);
+    const rawPrice = pricingQuote(request, vendor.id, key).unitPrice;
+    const unitPrice = rawPrice === "" || rawPrice === undefined ? null : Number(rawPrice);
+    const quantity = numeric(row?.[FIELD.quantity]) || 0;
+    return { key, row, quantity, unitPrice, extended: Number.isFinite(unitPrice) ? quantity * unitPrice : null };
+  });
+}
+
+function closePoIssueDialog() {
+  state.activePoIssueContext = null;
+  els.poIssueDialog.close();
+}
+
+function openPoIssueDialog(requestId, vendorId) {
+  if (!requireSharedEditing()) return;
+  const request = state.pricingRequests.find((item) => item.id === requestId && !item.deletedAt);
+  const vendor = request?.vendors?.find((item) => item.id === vendorId);
+  if (!request || !vendor) return alert("The Buyout Group or vendor could not be found.");
+  const lines = pendingPoLines(request, vendor);
+  if (!lines.length) return alert(`No active items are awarded to ${vendor.name}.`);
+  const missingPrices = lines.filter((line) => !Number.isFinite(line.unitPrice));
+  const total = lines.reduce((sum, line) => sum + (line.extended || 0), 0);
+  state.activePoIssueContext = { requestId, vendorId, poDate: "" };
+  els.poIssueContext.textContent = `${request.name} · ${vendor.name} · ${lines.length} item${lines.length === 1 ? "" : "s"}`;
+  els.poIssueNumber.value = "";
+  els.poIssueDate.value = new Date().toISOString().slice(0, 10);
+  els.poIssueBody.innerHTML = lines.map((line) => `<tr><td>${escapeHtml(reportItemLabel(line.row || {}))}</td><td class="number-cell">${escapeHtml(line.quantity)}</td><td>${escapeHtml(line.row?.[FIELD.units] || "")}</td><td class="number-cell ${Number.isFinite(line.unitPrice) ? "" : "missing-price"}">${Number.isFinite(line.unitPrice) ? escapeHtml(formattedMoney(line.unitPrice)) : "Missing price"}</td><td class="number-cell">${line.extended === null ? "—" : escapeHtml(formattedMoney(line.extended))}</td></tr>`).join("");
+  els.poIssueTotal.textContent = formattedMoney(total);
+  els.poIssueStatus.textContent = missingPrices.length ? `${missingPrices.length} item${missingPrices.length === 1 ? " is" : "s are"} missing a unit price. Enter pricing before issuing the PO.` : "Review the item list and total before confirming.";
+  els.poIssueSubmit.disabled = missingPrices.length > 0;
+  els.poIssueDialog.showModal();
+}
+
+function submitPoIssueDialog(event) {
+  event.preventDefault();
+  const context = state.activePoIssueContext;
+  const request = state.pricingRequests.find((item) => item.id === context?.requestId && !item.deletedAt);
+  const vendor = request?.vendors?.find((item) => item.id === context?.vendorId);
+  if (!request || !vendor) return alert("The Buyout Group or vendor could not be found.");
+  const poNumber = clean(els.poIssueNumber.value);
+  if (!poNumber) return void (els.poIssueStatus.textContent = "Enter a PO number.");
+  if (pricingPurchaseOrders(request).some((purchaseOrder) => normalizeKey(purchaseOrder.poNumber) === normalizeKey(poNumber))) {
+    return void (els.poIssueStatus.textContent = "That PO number is already used in this Buyout Group.");
+  }
+  context.poDate = els.poIssueDate.value;
+  state.activePricingRequestId = request.id;
+  renderPurchasing();
+  els.pricingVendorSelect.value = vendor.id;
+  els.pricingPoNumber.value = poNumber;
+  els.poIssueDialog.close();
+  issueSelectedVendorPurchaseOrder();
+  state.activePoIssueContext = null;
 }
 
 function issueSelectedVendorPurchaseOrder() {
@@ -6248,6 +6347,7 @@ function issueSelectedVendorPurchaseOrder() {
     changeOrders: [],
   };
   request.purchaseOrders.push(newPurchaseOrder);
+  if (state.activePoIssueContext?.poDate) newPurchaseOrder.poDate = state.activePoIssueContext.poDate;
   state.selectedPurchasingPoId = newPurchaseOrder.id;
   const issuedKeys = new Set(baselineItems.map((line) => line.rowKey));
   request.rowKeys = request.rowKeys.filter((key) => !issuedKeys.has(key));
@@ -6980,10 +7080,9 @@ function renderPurchasingPoSummary() {
   const selectedRecord = records.find(({ purchaseOrder }) => purchaseOrder.id === state.selectedPurchasingPoId) || null;
   if (state.selectedPurchasingPoId && !selectedRecord) state.selectedPurchasingPoId = "";
   els.purchasingPoSummaryCount.textContent = `${records.length} purchase order${records.length === 1 ? "" : "s"}`;
-  const pendingHtml = pendingAssignments.length ? `<section class="pending-po-assignments"><div class="section-heading"><h4>Pending PO Assignments</h4><span>${pendingAssignments.reduce((sum, item) => sum + item.keys.length, 0)} awarded items</span></div><div class="purchasing-po-summary-table-wrap"><table class="purchasing-po-summary-table">
-    <thead><tr><th>Status</th><th>Vendor</th><th>Buyout Group</th><th>Items</th><th>Priced Total</th></tr></thead>
-    <tbody>${pendingAssignments.map(({ group, vendor, keys, total }) => `<tr><td><span class="pending-po-badge">Awaiting PO</span></td><td><strong>${escapeHtml(vendor.name)}</strong></td><td>${escapeHtml(group.name)}</td><td class="number-cell">${keys.length}</td><td class="number-cell">${escapeHtml(formattedMoney(total))}</td></tr>`).join("")}</tbody>
-  </table></div></section>` : "";
+  const pendingHtml = pendingAssignments.length ? `<section class="pending-po-assignments"><div class="section-heading"><h4>Pending PO Assignments</h4><span>${pendingAssignments.reduce((sum, item) => sum + item.keys.length, 0)} awarded items</span></div><div class="pending-po-grid">
+    ${pendingAssignments.map(({ group, vendor, keys, total }) => `<article class="pending-po-card"><div><span class="pending-po-badge">Awaiting PO</span><h5>${escapeHtml(vendor.name)}</h5><p>${escapeHtml(group.name)}</p></div><dl><div><dt>Items</dt><dd>${keys.length}</dd></div><div><dt>Priced Total</dt><dd>${escapeHtml(formattedMoney(total))}</dd></div></dl><button class="ghost-button primary-action" type="button" data-issue-pending-po="${escapeHtml(group.id)}" data-pending-vendor="${escapeHtml(vendor.id)}">Issue PO</button></article>`).join("")}
+  </div></section>` : "";
   const issuedHtml = records.length ? `<div class="purchasing-po-summary-table-wrap"><table class="purchasing-po-summary-table">
     <thead><tr><th>PO Number</th><th>Vendor</th><th>Buyout Group</th><th>Issued</th><th>Items</th><th>Current Commitment</th></tr></thead>
     <tbody>${records.map(({ group, purchaseOrder }) => {
@@ -7006,6 +7105,9 @@ function renderPurchasingPoSummary() {
       state.selectedPurchasingPoId = state.selectedPurchasingPoId === button.dataset.openPurchasingPo ? "" : button.dataset.openPurchasingPo;
       renderPurchasingPoSummary();
     });
+  });
+  els.purchasingPoSummaryList.querySelectorAll("[data-issue-pending-po]").forEach((button) => {
+    button.addEventListener("click", () => openPoIssueDialog(button.dataset.issuePendingPo, button.dataset.pendingVendor));
   });
   if (!selectedRecord) {
     els.purchasingPoSummaryDetail.innerHTML = records.length ? `<p class="po-summary-prompt">Select a PO number to view its material list.</p>` : "";
@@ -7060,6 +7162,10 @@ function renderPricingRequestControls() {
   els.pricingVendorOptions.innerHTML = state.adminLists.suppliers.map((vendor) => `<option value="${escapeHtml(vendor)}"></option>`).join("");
   els.reportPricingDate.value = request?.completedDate || els.reportPricingDate.value || new Date().toISOString().slice(0, 10);
   const finalized = pricingRequestIsFinalized(request);
+  const activeItemCount = request?.rowKeys?.length || 0;
+  const awardedItemCount = (request?.rowKeys || []).filter((key) => request?.awards?.[key]).length;
+  const progressStage = finalized ? 4 : !request || !vendors.length ? 1 : awardedItemCount < activeItemCount ? 2 : 3;
+  els.purchasingProgress.innerHTML = ["Pricing", "Award", "Issue PO", "Complete"].map((label, index) => `<div class="purchasing-progress-step ${index + 1 < progressStage ? "is-complete" : ""} ${index + 1 === progressStage ? "is-current" : ""}"><span>${index + 1}</span><strong>${label}</strong></div>`).join("");
   const selectedVendor = selectedPricingVendor(request);
   const selectedPurchaseOrder = selectedVendorPurchaseOrder(request, selectedVendor);
   const selectedVendorPurchaseOrders = selectedVendor ? pricingPurchaseOrders(request).filter((purchaseOrder) => purchaseOrder.vendorId === selectedVendor.id) : [];
@@ -9545,6 +9651,12 @@ async function init() {
   els.pricingChangeOrderForm.addEventListener("submit", savePricingChangeOrder);
   els.pricingChangeOrderClose.addEventListener("click", () => els.pricingChangeOrderDialog.close());
   els.pricingChangeOrderCancel.addEventListener("click", () => els.pricingChangeOrderDialog.close());
+  els.poIssueForm.addEventListener("submit", submitPoIssueDialog);
+  els.poIssueClose.addEventListener("click", closePoIssueDialog);
+  els.poIssueCancel.addEventListener("click", closePoIssueDialog);
+  els.poIssueDialog.addEventListener("close", () => {
+    if (els.poIssueDialog.returnValue === "cancel") state.activePoIssueContext = null;
+  });
   els.reportPricingDate.addEventListener("change", () => {
     const request = activePricingRequest();
     if (!request) return;

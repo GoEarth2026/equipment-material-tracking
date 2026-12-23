@@ -2300,6 +2300,57 @@ tr:hover td {
   background: #fafafa;
 }
 
+.purchasing-progress {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.purchasing-progress-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f5f5f5;
+  color: var(--muted);
+}
+
+.purchasing-progress-step span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #d8d8d8;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.purchasing-progress-step.is-current {
+  border-color: var(--accent);
+  background: #fff5e9;
+  color: var(--ink);
+}
+
+.purchasing-progress-step.is-current span {
+  background: var(--accent);
+  color: #171717;
+}
+
+.purchasing-progress-step.is-complete {
+  border-color: #9ac3a0;
+  background: #edf8ef;
+  color: #245d30;
+}
+
+.purchasing-progress-step.is-complete span {
+  background: #4d9a5d;
+  color: #fff;
+}
+
 .pricing-award-summary {
   display: flex;
   flex-wrap: wrap;
@@ -2404,6 +2455,90 @@ tr:hover td {
   margin-bottom: 18px;
   padding-bottom: 16px;
   border-bottom: 2px solid var(--line);
+}
+
+.pending-po-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.pending-po-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #d4b28d;
+  border-radius: 6px;
+  background: #fffaf3;
+}
+
+.pending-po-card h5,
+.pending-po-card p {
+  margin: 6px 0 0;
+}
+
+.pending-po-card h5 {
+  font-size: 1rem;
+}
+
+.pending-po-card p {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pending-po-card dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+}
+
+.pending-po-card dl div {
+  display: grid;
+  gap: 2px;
+}
+
+.pending-po-card dt {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.pending-po-card dd {
+  margin: 0;
+  font-weight: 800;
+}
+
+.po-issue-dialog {
+  width: min(980px, calc(100vw - 32px));
+}
+
+.po-issue-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 16px 16px 0;
+}
+
+.po-issue-fields label {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.po-issue-table-shell {
+  max-height: 52vh;
+  margin: 16px;
+  overflow: auto;
+}
+
+.missing-price {
+  background: #fff0f0;
+  color: #9a2525;
+  font-weight: 800;
 }
 
 .pending-po-badge {
@@ -3234,6 +3369,14 @@ dd {
 
   .project-document-card-header {
     flex-direction: column;
+  }
+
+  .purchasing-progress {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .po-issue-fields {
+    grid-template-columns: 1fr;
   }
 
   .specification-section-editor-layout {
