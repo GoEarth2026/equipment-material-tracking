@@ -79,6 +79,8 @@ const state = {
   documentTemplates: [],
   projectDocuments: [],
   editingProjectDocumentSection: null,
+  specificationEditorPdf: null,
+  specificationEditorPage: 1,
   deletedDocumentTemplateIds: [],
   submittals: [],
   pricingRequests: [],
@@ -281,6 +283,12 @@ const els = {
   specificationSectionStartPage: document.querySelector("#specificationSectionStartPage"),
   specificationSectionEndPage: document.querySelector("#specificationSectionEndPage"),
   specificationSectionEditStatus: document.querySelector("#specificationSectionEditStatus"),
+  specificationPdfCanvas: document.querySelector("#specificationPdfCanvas"),
+  specificationPdfPrevious: document.querySelector("#specificationPdfPrevious"),
+  specificationPdfNext: document.querySelector("#specificationPdfNext"),
+  specificationPdfPageLabel: document.querySelector("#specificationPdfPageLabel"),
+  specificationSetStartPage: document.querySelector("#specificationSetStartPage"),
+  specificationSetEndPage: document.querySelector("#specificationSetEndPage"),
   reportType: document.querySelector("#reportTypeSelect"),
   reportGroupControl: document.querySelector("#reportGroupControl"),
   reportGroup: document.querySelector("#reportGroupSelect"),
@@ -8134,7 +8142,30 @@ async function splitExistingSpecificationDocument(documentId) {
   }
 }
 
-function openSpecificationSectionEditor(documentId, sectionIndex) {
+async function renderSpecificationEditorPage(pageNumber) {
+  const pdf = state.specificationEditorPdf;
+  if (!pdf) return;
+  const targetPage = Math.min(Math.max(1, Number(pageNumber) || 1), pdf.numPages);
+  state.specificationEditorPage = targetPage;
+  const page = await pdf.getPage(targetPage);
+  const baseViewport = page.getViewport({ scale: 1 });
+  const availableWidth = Math.max(320, els.specificationPdfCanvas.parentElement.clientWidth - 24);
+  const scale = Math.min(1.5, availableWidth / baseViewport.width);
+  const viewport = page.getViewport({ scale });
+  const pixelRatio = window.devicePixelRatio || 1;
+  const canvas = els.specificationPdfCanvas;
+  canvas.width = Math.floor(viewport.width * pixelRatio);
+  canvas.height = Math.floor(viewport.height * pixelRatio);
+  canvas.style.width = `${Math.floor(viewport.width)}px`;
+  canvas.style.height = `${Math.floor(viewport.height)}px`;
+  const context = canvas.getContext("2d");
+  await page.render({ canvasContext: context, viewport, transform: pixelRatio === 1 ? null : [pixelRatio, 0, 0, pixelRatio, 0, 0] }).promise;
+  els.specificationPdfPageLabel.textContent = `Page ${targetPage} of ${pdf.numPages}`;
+  els.specificationPdfPrevious.disabled = targetPage <= 1;
+  els.specificationPdfNext.disabled = targetPage >= pdf.numPages;
+}
+
+async function openSpecificationSectionEditor(documentId, sectionIndex) {
   if (!requireSharedEditing()) return;
   const document = state.projectDocuments.find((item) => item.id === documentId && item.type === "specifications" && !item.deletedAt);
   const section = document?.sections?.[Number(sectionIndex)];
@@ -8146,10 +8177,29 @@ function openSpecificationSectionEditor(documentId, sectionIndex) {
   els.specificationSectionEndPage.value = section.endPage;
   els.specificationSectionEditStatus.textContent = "";
   els.specificationSectionDialog.showModal();
+  state.specificationEditorPdf = null;
+  state.specificationEditorPage = Number(section.startPage) || 1;
+  els.specificationPdfPageLabel.textContent = "Loading full specification...";
+  els.specificationPdfPrevious.disabled = true;
+  els.specificationPdfNext.disabled = true;
+  try {
+    const bytes = await signedStorageBytes(document.path, `The specification "${document.title}"`);
+    if (!window.pdfjsLib?.getDocument) throw new Error("PDF reader is not loaded. Refresh the app and try again.");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    const pdf = await window.pdfjsLib.getDocument({ data: bytes }).promise;
+    if (state.editingProjectDocumentSection?.documentId !== documentId || state.editingProjectDocumentSection?.sectionIndex !== Number(sectionIndex)) return;
+    state.specificationEditorPdf = pdf;
+    await renderSpecificationEditorPage(state.specificationEditorPage);
+  } catch (error) {
+    if (!state.editingProjectDocumentSection) return;
+    els.specificationPdfPageLabel.textContent = "PDF preview unavailable";
+    els.specificationSectionEditStatus.textContent = `The full specification could not be displayed: ${error.message}`;
+  }
 }
 
 function closeSpecificationSectionEditor() {
   state.editingProjectDocumentSection = null;
+  state.specificationEditorPdf = null;
   els.specificationSectionDialog.close();
 }
 
@@ -9283,8 +9333,17 @@ async function init() {
   els.specificationSectionForm.addEventListener("submit", saveSpecificationSectionEdit);
   els.specificationSectionDialogClose.addEventListener("click", closeSpecificationSectionEditor);
   els.specificationSectionCancel.addEventListener("click", closeSpecificationSectionEditor);
+  els.specificationPdfPrevious.addEventListener("click", () => renderSpecificationEditorPage(state.specificationEditorPage - 1));
+  els.specificationPdfNext.addEventListener("click", () => renderSpecificationEditorPage(state.specificationEditorPage + 1));
+  els.specificationSetStartPage.addEventListener("click", () => {
+    els.specificationSectionStartPage.value = state.specificationEditorPage;
+  });
+  els.specificationSetEndPage.addEventListener("click", () => {
+    els.specificationSectionEndPage.value = state.specificationEditorPage;
+  });
   els.specificationSectionDialog.addEventListener("close", () => {
     state.editingProjectDocumentSection = null;
+    state.specificationEditorPdf = null;
   });
   els.documentProject.addEventListener("change", () => {
     resetDistributionContactForm();

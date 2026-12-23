@@ -2866,7 +2866,53 @@ dd {
 }
 
 .specification-section-dialog {
-  width: min(720px, calc(100vw - 32px));
+  width: min(1240px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+}
+
+.specification-section-editor-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  padding: 16px;
+}
+
+.specification-pdf-review {
+  min-width: 0;
+}
+
+.specification-pdf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.specification-pdf-toolbar strong {
+  min-width: 110px;
+  text-align: center;
+}
+
+.specification-pdf-canvas-shell {
+  display: grid;
+  place-items: start center;
+  height: min(68vh, 820px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #d9d9d9;
+}
+
+.specification-pdf-canvas-shell canvas {
+  display: block;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.18);
+}
+
+.specification-section-fields {
+  align-content: start;
+  grid-template-columns: 1fr;
 }
 
 @media (max-width: 1080px) {
@@ -2940,6 +2986,14 @@ dd {
 
   .project-document-card-header {
     flex-direction: column;
+  }
+
+  .specification-section-editor-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .specification-pdf-canvas-shell {
+    height: 56vh;
   }
 }
 
