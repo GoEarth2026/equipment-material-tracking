@@ -7939,7 +7939,11 @@ async function searchablePdfPages(file) {
 
 function specificationSectionIndex(pages) {
   const occurrences = new Map();
-  const sectionsPerPage = new Map();
+  const pageSignals = new Map(pages.map((page) => [page.pageNumber, {
+    sectionNumbers: new Set(),
+    hasTocHeading: page.lines.some((line) => /\b(?:table\s+of\s+contents|specification\s+contents)\b/i.test(line)),
+    dotLeaderCount: page.lines.filter((line) => /\.{3,}\s*[A-Z]?\d+(?:[-.]\d+)*\s*$/i.test(line)).length,
+  }]));
   pages.forEach((page) => page.lines.forEach((line, lineIndex) => {
     const match = line.match(/^\s*(?:SECTION\s+)?((?:\d\s*){5,6}(?:\s*\.\s*\d\s*\d)?)\s*(.*)$/i);
     if (!match) return;
@@ -7947,17 +7951,29 @@ function specificationSectionIndex(pages) {
     if (!number) return;
     let title = cleanSpecificationTitle(match[2]);
     if (!title && page.lines[lineIndex + 1]) title = cleanSpecificationTitle(page.lines[lineIndex + 1]);
+    const nearbyLines = page.lines.slice(lineIndex, lineIndex + 30);
+    const hasPartOne = nearbyLines.some((nearbyLine) => /^\s*PART\s+1\b/i.test(nearbyLine));
     if (!occurrences.has(number)) occurrences.set(number, []);
-    occurrences.get(number).push({ pageNumber: page.pageNumber, title });
-    if (!sectionsPerPage.has(page.pageNumber)) sectionsPerPage.set(page.pageNumber, new Set());
-    sectionsPerPage.get(page.pageNumber).add(number);
+    occurrences.get(number).push({ pageNumber: page.pageNumber, title, hasPartOne, explicitSection: /^\s*SECTION\b/i.test(line) });
+    pageSignals.get(page.pageNumber).sectionNumbers.add(number);
   }));
   const sections = [...occurrences.entries()].map(([number, matches]) => {
     const uniquePages = [...new Map(matches.map((match) => [match.pageNumber, match])).values()];
-    const start = uniquePages.find((match) => (sectionsPerPage.get(match.pageNumber)?.size || 0) <= 2) || uniquePages[0];
-    const bestTitle = uniquePages.map((match) => match.title).filter(Boolean).sort((a, b) => b.length - a.length)[0] || "Specification Section";
+    const rankedPages = uniquePages.map((match) => {
+      const signals = pageSignals.get(match.pageNumber);
+      const isTocPage = signals.hasTocHeading || signals.dotLeaderCount >= 3 || (signals.sectionNumbers.size >= 3 && !match.hasPartOne);
+      const score = (match.hasPartOne ? 100 : 0) + (match.explicitSection ? 10 : 0) - (isTocPage ? 1000 : 0);
+      return { ...match, isTocPage, score };
+    }).sort((a, b) => b.score - a.score || a.pageNumber - b.pageNumber);
+    const genuinePages = rankedPages.filter((match) => !match.isTocPage);
+    if (!genuinePages.length) return null;
+    const start = genuinePages[0];
+    const bestTitle = [start, ...rankedPages]
+      .filter((match) => !match.isTocPage && match.title)
+      .map((match) => match.title)
+      .sort((a, b) => b.length - a.length)[0] || start.title || "Specification Section";
     return { number, title: bestTitle, startPage: start.pageNumber, endPage: start.pageNumber };
-  }).sort((a, b) => a.startPage - b.startPage || a.number.localeCompare(b.number, undefined, { numeric: true }));
+  }).filter(Boolean).sort((a, b) => a.startPage - b.startPage || a.number.localeCompare(b.number, undefined, { numeric: true }));
   sections.forEach((section, index) => {
     section.endPage = index < sections.length - 1 ? Math.max(section.startPage, sections[index + 1].startPage - 1) : pages.length;
   });
@@ -8068,7 +8084,12 @@ async function splitExistingSpecificationDocument(documentId) {
   if (!document) return;
   els.projectDocumentStatus.textContent = `Reading ${document.title}...`;
   try {
-    document.sections = await buildSpecificationSections(document);
+    const oldSectionPaths = (document.sections || []).map((section) => section.path).filter(Boolean);
+    const rebuiltSections = await buildSpecificationSections(document);
+    const rebuiltPaths = new Set(rebuiltSections.map((section) => section.path));
+    const stalePaths = oldSectionPaths.filter((path) => !rebuiltPaths.has(path));
+    if (stalePaths.length) await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).remove(stalePaths);
+    document.sections = rebuiltSections;
     document.updatedAt = new Date().toISOString();
     queueSharedSave();
     renderProjectDocuments();
@@ -8111,7 +8132,7 @@ function renderProjectDocuments() {
     const records = documents.filter((item) => item.type === type);
     return `<section class="panel project-document-group"><div class="section-heading"><h3>${labels[type]}</h3><span>${records.length}</span></div>
       ${records.map((document) => `<article class="project-document-card">
-        <div class="project-document-card-header"><div><h4>${escapeHtml(document.title)}</h4><p>${escapeHtml(document.fileName)} · ${escapeHtml(fileSizeLabel(document.size))}</p></div><div class="admin-row-actions"><button class="ghost-button" type="button" data-open-project-document="${escapeHtml(document.id)}">Open Full PDF</button>${type === "specifications" && (!(document.sections || []).length || (document.sections || []).some((section) => !section.path)) ? `<button class="ghost-button" type="button" data-split-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>Create Section PDFs</button>` : ""}<button class="icon-row-button danger" type="button" data-remove-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>×</button></div></div>
+        <div class="project-document-card-header"><div><h4>${escapeHtml(document.title)}</h4><p>${escapeHtml(document.fileName)} · ${escapeHtml(fileSizeLabel(document.size))}</p></div><div class="admin-row-actions"><button class="ghost-button" type="button" data-open-project-document="${escapeHtml(document.id)}">Open Full PDF</button>${type === "specifications" ? `<button class="ghost-button" type="button" data-split-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>${(document.sections || []).some((section) => section.path) ? "Rebuild Section PDFs" : "Create Section PDFs"}</button>` : ""}<button class="icon-row-button danger" type="button" data-remove-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>×</button></div></div>
         ${type === "specifications" ? `<div class="specification-section-index">${(document.sections || []).map((section) => `<button type="button" data-open-project-document="${escapeHtml(document.id)}" data-document-page="${section.startPage}"><strong>${escapeHtml(section.number)}</strong><span>${escapeHtml(section.title)}</span><small>${section.path ? "Separate PDF" : "Open at"} · Pages ${section.startPage}-${section.endPage}</small></button>`).join("") || `<p class="empty">No searchable section headings were detected. Open the full PDF to view this specification.</p>`}</div>` : ""}
       </article>`).join("") || `<p class="empty">No ${labels[type].toLowerCase()} uploaded.</p>`}</section>`;
   }).join("");
