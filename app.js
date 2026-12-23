@@ -8264,6 +8264,27 @@ async function removeProjectDocument(documentId) {
   renderProjectDocuments();
 }
 
+function specificationDivisionLabel(sectionNumber) {
+  const digits = clean(sectionNumber).replace(/\D/g, "");
+  return `Division ${digits.slice(0, 2).padStart(2, "0")}`;
+}
+
+function renderSpecificationSections(document) {
+  const indexedSections = (document.sections || []).map((section, sectionIndex) => ({ section, sectionIndex }));
+  if (!indexedSections.length) return `<p class="empty">No searchable section headings were detected. Open the full PDF to view this specification.</p>`;
+  const divisions = new Map();
+  indexedSections.forEach((entry) => {
+    const division = specificationDivisionLabel(entry.section.number);
+    if (!divisions.has(division)) divisions.set(division, []);
+    divisions.get(division).push(entry);
+  });
+  return [...divisions.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([division, entries]) => `
+    <section class="specification-division">
+      <div class="specification-division-heading"><h5>${escapeHtml(division)}</h5><span>${entries.length} section${entries.length === 1 ? "" : "s"}</span></div>
+      <div class="specification-section-index">${entries.map(({ section, sectionIndex }) => `<article class="specification-section-card"><button class="specification-section-open" type="button" data-open-project-document="${escapeHtml(document.id)}" data-document-page="${section.startPage}"><strong>${escapeHtml(section.number)}</strong><span>${escapeHtml(section.title)}</span><small>${section.path ? "Separate PDF" : "Open at"} · Pages ${section.startPage}-${section.endPage}</small></button><button class="specification-section-edit" type="button" data-edit-project-section="${sectionIndex}" data-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>Edit</button></article>`).join("")}</div>
+    </section>`).join("");
+}
+
 function renderProjectDocuments() {
   if (!els.projectDocumentList) return;
   const documents = state.projectDocuments.filter((item) => item.projectId === state.activeProjectId && !item.deletedAt);
@@ -8274,7 +8295,7 @@ function renderProjectDocuments() {
     return `<section class="panel project-document-group"><div class="section-heading"><h3>${labels[type]}</h3><span>${records.length}</span></div>
       ${records.map((document) => `<article class="project-document-card">
         <div class="project-document-card-header"><div><h4>${escapeHtml(document.title)}</h4><p>${escapeHtml(document.fileName)} · ${escapeHtml(fileSizeLabel(document.size))}</p></div><div class="admin-row-actions"><button class="ghost-button" type="button" data-open-project-document="${escapeHtml(document.id)}">Open Full PDF</button>${type === "specifications" ? `<button class="ghost-button" type="button" data-split-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>${(document.sections || []).some((section) => section.path) ? "Rebuild Section PDFs" : "Create Section PDFs"}</button>` : ""}<button class="icon-row-button danger" type="button" data-remove-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>×</button></div></div>
-        ${type === "specifications" ? `<div class="specification-section-index">${(document.sections || []).map((section, sectionIndex) => `<article class="specification-section-card"><button class="specification-section-open" type="button" data-open-project-document="${escapeHtml(document.id)}" data-document-page="${section.startPage}"><strong>${escapeHtml(section.number)}</strong><span>${escapeHtml(section.title)}</span><small>${section.path ? "Separate PDF" : "Open at"} · Pages ${section.startPage}-${section.endPage}</small></button><button class="specification-section-edit" type="button" data-edit-project-section="${sectionIndex}" data-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>Edit</button></article>`).join("") || `<p class="empty">No searchable section headings were detected. Open the full PDF to view this specification.</p>`}</div>` : ""}
+        ${type === "specifications" ? `<div class="specification-divisions">${renderSpecificationSections(document)}</div>` : ""}
       </article>`).join("") || `<p class="empty">No ${labels[type].toLowerCase()} uploaded.</p>`}</section>`;
   }).join("");
   els.projectDocumentList.querySelectorAll("[data-open-project-document]").forEach((button) => button.addEventListener("click", () => openProjectDocument(button.dataset.openProjectDocument, button.dataset.documentPage)));
