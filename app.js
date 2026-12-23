@@ -8030,6 +8030,120 @@ function specificationSectionIndex(pages) {
   return sections;
 }
 
+const DRAWING_DISCIPLINES = [
+  ["GENERAL", "General"], ["COVER", "General"], ["CIVIL", "Civil"], ["SITE", "Civil"],
+  ["STRUCTURAL", "Structural"], ["ARCHITECTURAL", "Architectural"], ["MECHANICAL", "Mechanical"],
+  ["PLUMBING", "Plumbing"], ["PROCESS", "Process"], ["ELECTRICAL", "Electrical"],
+  ["INSTRUMENTATION", "Instrumentation"], ["CONTROLS", "Controls"], ["FIRE", "Fire Protection"],
+  ["LANDSCAPE", "Landscape"], ["SURVEY", "Survey"],
+];
+
+function drawingDiscipline(value, drawingNumber = "") {
+  const text = clean(value).toUpperCase();
+  const named = DRAWING_DISCIPLINES.find(([keyword]) => text.includes(keyword));
+  if (named) return named[1];
+  const prefix = clean(drawingNumber).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 1);
+  return ({ G: "General", C: "Civil", S: "Structural", A: "Architectural", M: "Mechanical", P: "Plumbing", E: "Electrical", I: "Instrumentation", L: "Landscape" })[prefix] || "Other";
+}
+
+function normalizedDrawingNumber(value) {
+  return clean(value).toUpperCase().replace(/\s+/g, "").replace(/[–—]/g, "-");
+}
+
+function drawingIndexEntries(pages) {
+  const drawingPattern = /^\s*([A-Z]{1,4}[\s.-]?\d{1,4}(?:\.\d{1,2})?)\s+(.+)$/i;
+  const indexPages = pages.filter((page) => page.lines.some((line) => /\b(?:drawing|sheet|plan)\s+index\b|\bindex\s+of\s+(?:drawings|sheets)\b/i.test(line)));
+  const entries = new Map();
+  indexPages.forEach((page) => {
+    let currentDiscipline = "";
+    page.lines.forEach((line) => {
+      const disciplineHeading = DRAWING_DISCIPLINES.find(([keyword]) => new RegExp(`^${keyword}(?:\s+(?:DRAWINGS|SHEETS|PLANS))?$`, "i").test(clean(line)));
+      if (disciplineHeading) currentDiscipline = disciplineHeading[1];
+      const match = clean(line).match(drawingPattern);
+      if (!match) return;
+      const number = normalizedDrawingNumber(match[1]);
+      let title = clean(match[2]).replace(/\s*\.{2,}\s*\d+\s*$/, "");
+      if (!title || /^(?:PAGE|SHEET)\s+\d+$/i.test(title)) return;
+      entries.set(number, { number, title, discipline: currentDiscipline || drawingDiscipline(title, number) });
+    });
+  });
+  return { entries: [...entries.values()], indexPageNumbers: new Set(indexPages.map((page) => page.pageNumber)) };
+}
+
+function planSheetIndex(pages) {
+  const { entries, indexPageNumbers } = drawingIndexEntries(pages);
+  const drawingToken = /\b([A-Z]{1,4}[.-]?\d{1,4}(?:\.\d{1,2})?)\b/i;
+  return pages.map((page) => {
+    if (indexPageNumbers.has(page.pageNumber)) {
+      return { number: `INDEX-${page.pageNumber}`, title: "Drawing Index", discipline: "General", pageNumber: page.pageNumber, indexPage: true };
+    }
+    const searchable = page.lines.join("\n").toUpperCase();
+    const footerLines = page.lines.slice(-35);
+    const footerText = footerLines.join("\n").toUpperCase();
+    const entryMatches = (entry, text) => new RegExp(`(^|[^A-Z0-9])${entry.number.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^A-Z0-9]|$)`, "i").test(text);
+    const matchedEntry = entries.find((entry) => entryMatches(entry, footerText)) || entries.find((entry) => entryMatches(entry, searchable));
+    const detectedNumber = matchedEntry?.number || normalizedDrawingNumber(footerLines.map((line) => clean(line).match(drawingToken)?.[1]).find(Boolean) || `SHEET-${page.pageNumber}`);
+    const nearbyTitle = matchedEntry?.title || footerLines.find((line) => {
+      const text = clean(line);
+      return text.length >= 5 && /[A-Z]/i.test(text) && !drawingToken.test(text) && !/^(?:PAGE|SHEET|DRAWING|PROJECT|DATE|SCALE)\b/i.test(text);
+    }) || `Plan Sheet ${page.pageNumber}`;
+    return {
+      number: detectedNumber,
+      title: nearbyTitle,
+      discipline: matchedEntry?.discipline || drawingDiscipline(nearbyTitle, detectedNumber),
+      pageNumber: page.pageNumber,
+      indexPage: false,
+    };
+  });
+}
+
+async function createPlanSheetPdfs(sourceBytes, documentPath, drawings, onProgress = () => {}) {
+  if (!window.PDFLib?.PDFDocument) throw new Error("PDF splitting tools are not loaded. Refresh the app and try again.");
+  const source = await PDFLib.PDFDocument.load(sourceBytes);
+  const created = [];
+  for (let index = 0; index < drawings.length; index += 1) {
+    const drawing = drawings[index];
+    onProgress(index + 1, drawings.length, drawing);
+    const drawingPdf = await PDFLib.PDFDocument.create();
+    const [page] = await drawingPdf.copyPages(source, [drawing.pageNumber - 1]);
+    drawingPdf.addPage(page);
+    const bytes = await drawingPdf.save();
+    const basePath = documentPath.replace(/\.pdf$/i, "");
+    const path = `${basePath}-drawings/${safeFileName(`${drawing.number}-${drawing.title}`)}.pdf`;
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const { error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).upload(path, blob, { contentType: "application/pdf", upsert: true });
+    if (error) throw error;
+    created.push({ ...drawing, path, size: blob.size });
+  }
+  return created;
+}
+
+async function rebuildPlanDocument(documentId) {
+  if (!requireSharedEditing()) return;
+  const document = state.projectDocuments.find((item) => item.id === documentId && item.type === "plans" && !item.deletedAt);
+  if (!document) return;
+  els.projectDocumentStatus.textContent = `Reading ${document.title}...`;
+  try {
+    const sourceBytes = await signedStorageBytes(document.path, `The plan set "${document.title}"`);
+    const pages = await searchablePdfPages(new File([sourceBytes], document.fileName || "plans.pdf", { type: "application/pdf" }));
+    const indexedDrawings = planSheetIndex(pages);
+    const oldPaths = (document.drawings || []).map((drawing) => drawing.path).filter(Boolean);
+    const drawings = await createPlanSheetPdfs(sourceBytes, document.path, indexedDrawings, (current, total, drawing) => {
+      els.projectDocumentStatus.textContent = `Creating drawing ${current} of ${total}: ${drawing.number} ${drawing.title}`;
+    });
+    const retainedPaths = new Set(drawings.map((drawing) => drawing.path));
+    const stalePaths = oldPaths.filter((path) => !retainedPaths.has(path));
+    if (stalePaths.length) await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).remove(stalePaths);
+    document.drawings = drawings;
+    document.updatedAt = new Date().toISOString();
+    queueSharedSave();
+    renderProjectDocuments();
+    els.projectDocumentStatus.textContent = `${drawings.length} separate drawing PDFs created.`;
+  } catch (error) {
+    els.projectDocumentStatus.textContent = `The plan set could not be separated: ${error.message}`;
+  }
+}
+
 async function createSpecificationSectionPdfs(sourceBytes, documentPath, sections, onProgress = () => {}) {
   if (!window.PDFLib?.PDFDocument) throw new Error("PDF splitting tools are not loaded. Refresh the app and try again.");
   const source = await PDFLib.PDFDocument.load(sourceBytes);
@@ -8086,6 +8200,7 @@ async function uploadProjectDocument(event) {
   els.projectDocumentStatus.textContent = type === "specifications" ? "Reading specification sections..." : "Preparing document...";
   try {
     let sections = [];
+    let drawings = [];
     let indexingMessage = "";
     const sourceBytes = await file.arrayBuffer();
     if (type === "specifications") {
@@ -8094,6 +8209,10 @@ async function uploadProjectDocument(event) {
       indexingMessage = sections.length
         ? `${sections.length} specification sections found.`
         : "No searchable section headings were detected. The complete PDF is still available.";
+    } else if (type === "plans") {
+      const pages = await searchablePdfPages(new File([sourceBytes], file.name, { type: "application/pdf" }));
+      drawings = planSheetIndex(pages);
+      indexingMessage = `${drawings.length} plan sheets found.`;
     }
     els.projectDocumentStatus.textContent = "Uploading document...";
     const { error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).upload(path, file, { contentType: "application/pdf", upsert: false });
@@ -8107,6 +8226,15 @@ async function uploadProjectDocument(event) {
       } catch (splitError) {
         indexingMessage = `The complete PDF was uploaded, but its section files could not all be created: ${splitError.message}`;
       }
+    } else if (type === "plans" && drawings.length) {
+      try {
+        drawings = await createPlanSheetPdfs(sourceBytes, path, drawings, (current, total, drawing) => {
+          els.projectDocumentStatus.textContent = `Creating drawing ${current} of ${total}: ${drawing.number} ${drawing.title}`;
+        });
+        indexingMessage = `${drawings.length} separate drawing PDFs created.`;
+      } catch (splitError) {
+        indexingMessage = `The complete plan set was uploaded, but its drawing files could not all be created: ${splitError.message}`;
+      }
     }
     state.projectDocuments.unshift({
       id,
@@ -8117,6 +8245,7 @@ async function uploadProjectDocument(event) {
       path,
       size: file.size,
       sections,
+      drawings,
       createdAt: new Date().toISOString(),
       createdBy: actorLabel(),
     });
@@ -8298,10 +8427,11 @@ async function openProjectDocument(documentId, pageNumber = 1) {
   const document = state.projectDocuments.find((item) => item.id === documentId && !item.deletedAt);
   if (!document) return;
   const section = (document.sections || []).find((item) => String(item.startPage) === String(pageNumber));
-  const filePath = section?.path || document.path;
+  const drawing = (document.drawings || []).find((item) => String(item.pageNumber) === String(pageNumber));
+  const filePath = section?.path || drawing?.path || document.path;
   const { data, error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).createSignedUrl(filePath, 600);
   if (error || !data?.signedUrl) return alert(`The document could not be opened: ${error?.message || "signed link unavailable"}`);
-  const pageFragment = section?.path ? "" : `#page=${Math.max(1, Number(pageNumber) || 1)}`;
+  const pageFragment = section?.path || drawing?.path ? "" : `#page=${Math.max(1, Number(pageNumber) || 1)}`;
   window.open(`${data.signedUrl}${pageFragment}`, "_blank", "noopener");
 }
 
@@ -8309,7 +8439,7 @@ async function removeProjectDocument(documentId) {
   if (!requireSharedEditing()) return;
   const document = state.projectDocuments.find((item) => item.id === documentId && !item.deletedAt);
   if (!document || !confirm(`Remove "${document.title}" from this project?`)) return;
-  const paths = [document.path, ...(document.sections || []).map((section) => section.path).filter(Boolean)];
+  const paths = [document.path, ...(document.sections || []).map((section) => section.path).filter(Boolean), ...(document.drawings || []).map((drawing) => drawing.path).filter(Boolean)];
   const { error } = await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).remove(paths);
   if (error) return alert(`The document could not be removed: ${error.message}`);
   document.deletedAt = new Date().toISOString();
@@ -8339,6 +8469,22 @@ function renderSpecificationSections(document) {
     </section>`).join("");
 }
 
+function renderPlanDrawings(document) {
+  const drawings = document.drawings || [];
+  if (!drawings.length) return `<p class="empty">No individual drawing sheets were created. Open the full PDF to view this plan set.</p>`;
+  const disciplines = new Map();
+  drawings.forEach((drawing) => {
+    const discipline = clean(drawing.discipline) || "Other";
+    if (!disciplines.has(discipline)) disciplines.set(discipline, []);
+    disciplines.get(discipline).push(drawing);
+  });
+  return [...disciplines.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([discipline, records]) => `
+    <section class="specification-division drawing-discipline">
+      <div class="specification-division-heading"><h5>${escapeHtml(discipline)}</h5><span>${records.length} drawing${records.length === 1 ? "" : "s"}</span></div>
+      <div class="specification-section-index">${records.sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })).map((drawing) => `<article class="specification-section-card"><button class="specification-section-open" type="button" data-open-project-document="${escapeHtml(document.id)}" data-document-page="${drawing.pageNumber}"><strong>${escapeHtml(drawing.number)}</strong><span>${escapeHtml(drawing.title)}</span><small>Separate PDF · Original page ${drawing.pageNumber}</small></button></article>`).join("")}</div>
+    </section>`).join("");
+}
+
 function renderProjectDocuments() {
   if (!els.projectDocumentList) return;
   const documents = state.projectDocuments.filter((item) => item.projectId === state.activeProjectId && !item.deletedAt);
@@ -8348,12 +8494,14 @@ function renderProjectDocuments() {
     const records = documents.filter((item) => item.type === type);
     return `<section class="panel project-document-group"><div class="section-heading"><h3>${labels[type]}</h3><span>${records.length}</span></div>
       ${records.map((document) => `<article class="project-document-card">
-        <div class="project-document-card-header"><div><h4>${escapeHtml(document.title)}</h4><p>${escapeHtml(document.fileName)} · ${escapeHtml(fileSizeLabel(document.size))}</p></div><div class="admin-row-actions"><button class="ghost-button" type="button" data-open-project-document="${escapeHtml(document.id)}">Open Full PDF</button>${type === "specifications" ? `<button class="ghost-button" type="button" data-add-project-section="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>Add Section</button><button class="ghost-button" type="button" data-split-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>${(document.sections || []).some((section) => section.path) ? "Rebuild Section PDFs" : "Create Section PDFs"}</button>` : ""}<button class="icon-row-button danger" type="button" data-remove-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>×</button></div></div>
+        <div class="project-document-card-header"><div><h4>${escapeHtml(document.title)}</h4><p>${escapeHtml(document.fileName)} · ${escapeHtml(fileSizeLabel(document.size))}</p></div><div class="admin-row-actions"><button class="ghost-button" type="button" data-open-project-document="${escapeHtml(document.id)}">Open Full PDF</button>${type === "plans" ? `<button class="ghost-button" type="button" data-rebuild-plan-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>${(document.drawings || []).length ? "Rebuild Drawing PDFs" : "Create Drawing PDFs"}</button>` : ""}${type === "specifications" ? `<button class="ghost-button" type="button" data-add-project-section="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>Add Section</button><button class="ghost-button" type="button" data-split-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>${(document.sections || []).some((section) => section.path) ? "Rebuild Section PDFs" : "Create Section PDFs"}</button>` : ""}<button class="icon-row-button danger" type="button" data-remove-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>×</button></div></div>
+        ${type === "plans" ? `<div class="specification-divisions drawing-disciplines">${renderPlanDrawings(document)}</div>` : ""}
         ${type === "specifications" ? `<div class="specification-divisions">${renderSpecificationSections(document)}</div>` : ""}
       </article>`).join("") || `<p class="empty">No ${labels[type].toLowerCase()} uploaded.</p>`}</section>`;
   }).join("");
   els.projectDocumentList.querySelectorAll("[data-open-project-document]").forEach((button) => button.addEventListener("click", () => openProjectDocument(button.dataset.openProjectDocument, button.dataset.documentPage)));
   els.projectDocumentList.querySelectorAll("[data-split-project-document]").forEach((button) => button.addEventListener("click", () => splitExistingSpecificationDocument(button.dataset.splitProjectDocument)));
+  els.projectDocumentList.querySelectorAll("[data-rebuild-plan-document]").forEach((button) => button.addEventListener("click", () => rebuildPlanDocument(button.dataset.rebuildPlanDocument)));
   els.projectDocumentList.querySelectorAll("[data-add-project-section]").forEach((button) => button.addEventListener("click", () => openSpecificationSectionCreator(button.dataset.addProjectSection)));
   els.projectDocumentList.querySelectorAll("[data-edit-project-section]").forEach((button) => button.addEventListener("click", () => openSpecificationSectionEditor(button.dataset.projectDocument, button.dataset.editProjectSection)));
   els.projectDocumentList.querySelectorAll("[data-remove-project-document]").forEach((button) => button.addEventListener("click", () => removeProjectDocument(button.dataset.removeProjectDocument)));
