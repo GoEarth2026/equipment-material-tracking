@@ -2616,7 +2616,7 @@ function parseSpecificationLines(lines) {
   const parsed = new Map();
   lines.forEach((rawLine, index) => {
     const line = clean(rawLine).replace(/\u00a0/g, " ");
-    const match = line.match(/^\s*(?:SECTION\s+)?((?:\d\s*){5}\d(?:\s*\.\s*\d\s*\d)?|(?:\d\s*){4}\d[A-Z]?)\s*(.*)$/i);
+    const match = line.match(/^\s*(?:S\s*E\s*C\s*T\s*I\s*O\s*N\s+)?((?:\d\s*){5}\d(?:\s*\.\s*\d\s*\d)?|(?:\d\s*){4}\d[A-Z]?)\s*(.*)$/i);
     if (!match) return;
     const number = normalizeSpecificationNumber(match[1]);
     if (!number) return;
@@ -7981,7 +7981,7 @@ function specificationSectionIndex(pages) {
     dotLeaderCount: page.lines.filter((line) => /\.{3,}\s*[A-Z]?\d+(?:[-.]\d+)*\s*$/i.test(line)).length,
   }]));
   pages.forEach((page) => page.lines.forEach((line, lineIndex) => {
-    const match = line.match(/^\s*(?:SECTION\s+)?((?:\d\s*){5}\d(?:\s*\.\s*\d\s*\d)?|(?:\d\s*){4}\d[A-Z]?)\s*(.*)$/i);
+    const match = line.match(/^\s*(?:S\s*E\s*C\s*T\s*I\s*O\s*N\s+)?((?:\d\s*){5}\d(?:\s*\.\s*\d\s*\d)?|(?:\d\s*){4}\d[A-Z]?)\s*(.*)$/i);
     if (!match) return;
     const number = normalizeSpecificationNumber(match[1]);
     if (!number) return;
@@ -7989,7 +7989,7 @@ function specificationSectionIndex(pages) {
     const nearbyLines = page.lines.slice(lineIndex, lineIndex + 60);
     const hasPartOne = nearbyLines.some((nearbyLine) => /^\s*PART\s+1\b/i.test(nearbyLine));
     if (!occurrences.has(number)) occurrences.set(number, []);
-    occurrences.get(number).push({ pageNumber: page.pageNumber, lineIndex, title, hasPartOne, explicitSection: /^\s*SECTION\b/i.test(line) });
+    occurrences.get(number).push({ pageNumber: page.pageNumber, lineIndex, title, hasPartOne, explicitSection: /^\s*S\s*E\s*C\s*T\s*I\s*O\s*N\b/i.test(line) });
     pageSignals.get(page.pageNumber).sectionNumbers.add(number);
   }));
   const sections = [...occurrences.entries()].map(([number, matches]) => {
@@ -8003,9 +8003,7 @@ function specificationSectionIndex(pages) {
     const genuinePages = rankedPages.filter((match) => !match.isTocPage);
     if (!genuinePages.length) return null;
     const structuredOpenings = genuinePages.filter((match) => match.hasPartOne);
-    const headingOpenings = uniquePages.length > 1
-      ? genuinePages.filter((match) => match.explicitSection && match.lineIndex <= 12)
-      : [];
+    const headingOpenings = genuinePages.filter((match) => match.explicitSection && match.lineIndex <= 12);
     const start = structuredOpenings[0] || headingOpenings[0];
     if (!start) return null;
     const bestTitle = start.title
