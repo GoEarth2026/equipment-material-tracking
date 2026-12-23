@@ -226,7 +226,7 @@
               <div class="purchasing-progress" id="purchasingProgress"></div>
               <div class="pricing-request-toolbar">
                 <div class="purchasing-step-heading"><h3>2. Select Suppliers</h3><p class="meta">Add the vendors providing pricing for this Buyout Group.</p></div>
-                <label>Selected Vendor for PO / Print<select id="pricingVendorSelect"></select></label>
+                <label>Vendor for Reports / Existing PO Tools<select id="pricingVendorSelect"></select></label>
                 <label>Add Vendor<input id="pricingVendorInput" type="text" list="pricingVendorOptions" placeholder="Vendor name" /></label>
                 <button class="ghost-button" id="addPricingVendorButton" type="button">Add Vendor</button>
                 <datalist id="pricingVendorOptions"></datalist>
@@ -238,23 +238,26 @@
                 <div class="pricing-award-summary" id="pricingAwardSummary"></div>
                 <div class="pricing-award-toolbar">
                   <section class="pricing-award-action">
-                    <strong>Award Selected Items</strong>
-                    <p>Select line items using the checkboxes in the table.</p>
-                    <label>Vendor<select id="pricingAwardSelectedVendor"></select></label>
-                    <button class="ghost-button primary-action" id="pricingAwardSelectedButton" type="button">Award Selected Items</button>
+                    <strong>Selected Item Awards</strong>
+                    <p>First select line items using the checkboxes in the table. Then choose the vendor below.</p>
+                    <span class="pricing-selected-count" id="pricingSelectedAwardCount">0 items selected</span>
+                    <div class="pricing-award-vendor-buttons" id="pricingAwardVendorButtons"></div>
+                    <select id="pricingAwardSelectedVendor" hidden></select>
+                    <button id="pricingAwardSelectedButton" type="button" hidden>Award Selected Items</button>
                   </section>
                   <section class="pricing-award-action pricing-award-all-action">
                     <strong>Award Entire List</strong>
-                    <p>Assign every item in this Buyout Group to one vendor.</p>
-                    <label>Vendor<select id="pricingAwardAllVendor"></select></label>
-                    <button class="ghost-button" id="pricingAwardAllButton" type="button">Award Entire List</button>
+                    <p>Choose a vendor below to assign every active item in this Buyout Group.</p>
+                    <div class="pricing-award-vendor-buttons" id="pricingAwardAllVendorButtons"></div>
+                    <select id="pricingAwardAllVendor" hidden></select>
+                    <button id="pricingAwardAllButton" type="button" hidden>Award Entire List</button>
                   </section>
                   <button class="ghost-button pricing-apply-awards" id="applyPricingAwardsButton" type="button" hidden>Apply Awards to Material Log</button>
                 </div>
               </div>
               <div class="pricing-po-toolbar">
-                <label>PO Number<input id="pricingPoNumber" type="text" placeholder="PO number" /></label>
-                <button class="ghost-button primary-action" id="issuePricingPoButton" type="button">PO Issued</button>
+                <label hidden>PO Number<input id="pricingPoNumber" type="text" placeholder="PO number" /></label>
+                <button id="issuePricingPoButton" type="button" hidden>PO Issued</button>
                 <button class="ghost-button" id="createPricingChangeOrderButton" type="button">Create Change Order</button>
                 <button class="ghost-button" id="printPricingPoDetailButton" type="button">Print PO Detail</button>
                 <span id="pricingPoStatus"></span>
@@ -890,6 +893,6 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=connection-recovery1"></script>
+    <script src="./app.js?v=clear-awards1"></script>
   </body>
 </html>

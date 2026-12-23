@@ -327,6 +327,9 @@ const els = {
   pricingAwardAll: document.querySelector("#pricingAwardAllButton"),
   pricingAwardSelectedVendor: document.querySelector("#pricingAwardSelectedVendor"),
   pricingAwardSelected: document.querySelector("#pricingAwardSelectedButton"),
+  pricingSelectedAwardCount: document.querySelector("#pricingSelectedAwardCount"),
+  pricingAwardVendorButtons: document.querySelector("#pricingAwardVendorButtons"),
+  pricingAwardAllVendorButtons: document.querySelector("#pricingAwardAllVendorButtons"),
   pricingAwardSummary: document.querySelector("#pricingAwardSummary"),
   applyPricingAwards: document.querySelector("#applyPricingAwardsButton"),
   pricingSaveStatus: document.querySelector("#pricingSaveStatus"),
@@ -6214,11 +6217,11 @@ function awardPricingItem(rowKeyValue, vendorId) {
   renderPurchasing();
 }
 
-function awardCompletePricingList() {
+function awardCompletePricingList(vendorOverride = "") {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
   if (pricingRequestIsFinalized(request)) return finalizedPricingEditWarning();
-  const vendorId = els.pricingAwardAllVendor.value || selectedPricingVendor(request)?.id || "";
+  const vendorId = typeof vendorOverride === "string" && vendorOverride ? vendorOverride : (els.pricingAwardAllVendor.value || selectedPricingVendor(request)?.id || "");
   if (!request || !vendorId) return alert("Select a vendor first.");
   if (!confirm(`Award all ${request.rowKeys.length} items to ${request.vendors.find((vendor) => vendor.id === vendorId)?.name || "this vendor"}? This will replace all current item-by-item awards for this Buyout Group.`)) return;
   request.awards = Object.fromEntries(request.rowKeys.map((key) => [key, vendorId]));
@@ -6229,13 +6232,13 @@ function awardCompletePricingList() {
   renderPurchasing();
 }
 
-function awardSelectedPricingItems() {
+function awardSelectedPricingItems(vendorOverride = "") {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
   if (!request) return;
   if (pricingRequestIsFinalized(request)) return finalizedPricingEditWarning();
   const selectedKeys = [...state.selectedPricingAwardRows].filter((key) => request.rowKeys.includes(key));
-  const vendorId = els.pricingAwardSelectedVendor.value || selectedPricingVendor(request)?.id || "";
+  const vendorId = typeof vendorOverride === "string" && vendorOverride ? vendorOverride : (els.pricingAwardSelectedVendor.value || selectedPricingVendor(request)?.id || "");
   const vendor = request.vendors.find((item) => item.id === vendorId);
   if (!selectedKeys.length) return alert("Select one or more material items first.");
   if (!vendor) return alert("Select the vendor receiving the selected items.");
@@ -7172,7 +7175,7 @@ function renderPricingRequestControls() {
   const finalized = pricingRequestIsFinalized(request);
   const activeItemCount = request?.rowKeys?.length || 0;
   const awardedItemCount = (request?.rowKeys || []).filter((key) => request?.awards?.[key]).length;
-  const progressStage = finalized ? 4 : !request || !vendors.length ? 1 : awardedItemCount < activeItemCount ? 2 : 3;
+  const progressStage = finalized ? 4 : !request || !vendors.length || !activeItemCount ? 1 : awardedItemCount < activeItemCount ? 2 : 3;
   els.purchasingProgress.innerHTML = ["Pricing", "Award", "Issue PO", "Complete"].map((label, index) => `<div class="purchasing-progress-step ${index + 1 < progressStage ? "is-complete" : ""} ${index + 1 === progressStage ? "is-current" : ""}"><span>${index + 1}</span><strong>${label}</strong></div>`).join("");
   const selectedVendor = selectedPricingVendor(request);
   const selectedPurchaseOrder = selectedVendorPurchaseOrder(request, selectedVendor);
@@ -7185,6 +7188,20 @@ function renderPricingRequestControls() {
   els.pricingAwardSelected.textContent = state.selectedPricingAwardRows.size
     ? `Award ${state.selectedPricingAwardRows.size} Selected Item${state.selectedPricingAwardRows.size === 1 ? "" : "s"}`
     : "Award Selected Items";
+  const selectedAwardCount = [...state.selectedPricingAwardRows].filter((key) => request?.rowKeys?.includes(key)).length;
+  els.pricingSelectedAwardCount.textContent = `${selectedAwardCount} item${selectedAwardCount === 1 ? "" : "s"} selected`;
+  els.pricingAwardVendorButtons.innerHTML = vendors.length
+    ? vendors.map((vendor) => `<button class="ghost-button primary-action" type="button" data-award-selected-vendor="${escapeHtml(vendor.id)}" ${selectedAwardCount && !finalized && canEditSharedData() ? "" : "disabled"}>Award ${selectedAwardCount || "Selected"} to ${escapeHtml(vendor.name)}</button>`).join("")
+    : `<span class="meta">Add suppliers before awarding items.</span>`;
+  els.pricingAwardAllVendorButtons.innerHTML = vendors.length
+    ? vendors.map((vendor) => `<button class="ghost-button" type="button" data-award-all-vendor="${escapeHtml(vendor.id)}" ${activeItemCount && !finalized && canEditSharedData() ? "" : "disabled"}>Award All ${activeItemCount} to ${escapeHtml(vendor.name)}</button>`).join("")
+    : `<span class="meta">Add suppliers before awarding the list.</span>`;
+  els.pricingAwardVendorButtons.querySelectorAll("[data-award-selected-vendor]").forEach((button) => {
+    button.addEventListener("click", () => awardSelectedPricingItems(button.dataset.awardSelectedVendor));
+  });
+  els.pricingAwardAllVendorButtons.querySelectorAll("[data-award-all-vendor]").forEach((button) => {
+    button.addEventListener("click", () => awardCompletePricingList(button.dataset.awardAllVendor));
+  });
   els.applyPricingAwards.disabled = !request || !Object.keys(request.awards || {}).length || !canEditSharedData();
   els.savePricingRequest.disabled = !selectedBulkRows().length || !canEditSharedData();
   els.reportPricingDate.disabled = finalized;
@@ -7281,7 +7298,7 @@ function renderVendorPricingReport() {
     : "";
   const vendorHeaders = vendors.map((item) => `<th class="pricing-vendor-heading" colspan="2">${escapeHtml(item.name)}</th>`).join("");
   const vendorSubheaders = vendors.map(() => "<th>Unit Cost</th><th>Extended Cost</th>").join("");
-  els.pricingReportHead.innerHTML = `<tr><th rowspan="2" class="pricing-select-heading"><input type="checkbox" data-select-all-pricing-awards aria-label="Select all material items for award" /></th><th rowspan="2">Category</th><th rowspan="2">Item</th><th rowspan="2">Qty</th><th rowspan="2">Units</th><th rowspan="2">Notes</th>${comparisonHeaders}${vendorHeaders}<th rowspan="2">Award Assignment</th><th rowspan="2">Remove</th></tr><tr>${vendorSubheaders}</tr>`;
+  els.pricingReportHead.innerHTML = `<tr><th rowspan="2" class="pricing-select-heading"><span>Select</span><input type="checkbox" data-select-all-pricing-awards aria-label="Select all material items for award" /></th><th rowspan="2">Category</th><th rowspan="2">Item</th><th rowspan="2">Qty</th><th rowspan="2">Units</th><th rowspan="2">Notes</th>${comparisonHeaders}${vendorHeaders}<th rowspan="2">Award Assignment</th><th rowspan="2">Remove</th></tr><tr>${vendorSubheaders}</tr>`;
   const columnCount = 8 + (showComparison ? 3 : 0) + (vendors.length * 2);
   els.pricingReportBody.innerHTML = items.map(({ row }) => {
     const key = rowKey(row);
@@ -9651,8 +9668,8 @@ async function init() {
     renderPurchasing();
   });
   els.printPricingRequest.addEventListener("click", () => printVendorPricingRequest());
-  els.pricingAwardAll.addEventListener("click", awardCompletePricingList);
-  els.pricingAwardSelected.addEventListener("click", awardSelectedPricingItems);
+  els.pricingAwardAll.addEventListener("click", () => awardCompletePricingList());
+  els.pricingAwardSelected.addEventListener("click", () => awardSelectedPricingItems());
   els.applyPricingAwards.addEventListener("click", applyPricingAwardsToLog);
   els.issuePricingPo.addEventListener("click", issueSelectedVendorPurchaseOrder);
   els.createPricingChangeOrder.addEventListener("click", openPricingChangeOrderDialog);

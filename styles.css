@@ -2405,6 +2405,30 @@ tr:hover td {
   min-width: 180px;
 }
 
+.pricing-selected-count {
+  grid-column: 1 / -1;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pricing-award-vendor-buttons {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pricing-award-vendor-buttons button {
+  min-height: 40px;
+}
+
+.pricing-select-heading span {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 10px;
+}
+
 .pricing-award-all-action {
   border-color: #d4b28d;
 }
@@ -2562,6 +2586,11 @@ tr:hover td {
   font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
+}
+
+.pricing-po-toolbar [hidden],
+.pricing-award-action [hidden] {
+  display: none !important;
 }
 
 #pricingSaveStatus,
