@@ -78,6 +78,7 @@ const state = {
   categoryAliases: {},
   documentTemplates: [],
   projectDocuments: [],
+  editingProjectDocumentSection: null,
   deletedDocumentTemplateIds: [],
   submittals: [],
   pricingRequests: [],
@@ -271,6 +272,15 @@ const els = {
   projectDocumentStatus: document.querySelector("#projectDocumentStatus"),
   projectDocumentCount: document.querySelector("#projectDocumentCount"),
   projectDocumentList: document.querySelector("#projectDocumentList"),
+  specificationSectionDialog: document.querySelector("#specificationSectionDialog"),
+  specificationSectionForm: document.querySelector("#specificationSectionForm"),
+  specificationSectionDialogClose: document.querySelector("#specificationSectionDialogClose"),
+  specificationSectionCancel: document.querySelector("#specificationSectionCancel"),
+  specificationSectionNumber: document.querySelector("#specificationSectionNumber"),
+  specificationSectionTitle: document.querySelector("#specificationSectionTitle"),
+  specificationSectionStartPage: document.querySelector("#specificationSectionStartPage"),
+  specificationSectionEndPage: document.querySelector("#specificationSectionEndPage"),
+  specificationSectionEditStatus: document.querySelector("#specificationSectionEditStatus"),
   reportType: document.querySelector("#reportTypeSelect"),
   reportGroupControl: document.querySelector("#reportGroupControl"),
   reportGroup: document.querySelector("#reportGroupSelect"),
@@ -8012,6 +8022,9 @@ async function createSpecificationSectionPdfs(sourceBytes, documentPath, section
     const sectionPdf = await PDFLib.PDFDocument.create();
     const firstPage = Math.max(0, section.startPage - 1);
     const lastPage = Math.min(source.getPageCount() - 1, section.endPage - 1);
+    if (firstPage >= source.getPageCount() || section.endPage > source.getPageCount()) {
+      throw new Error(`The page range for ${section.number} is outside the ${source.getPageCount()}-page specification.`);
+    }
     const pageIndexes = Array.from({ length: lastPage - firstPage + 1 }, (_, offset) => firstPage + offset);
     const copiedPages = await sectionPdf.copyPages(source, pageIndexes);
     copiedPages.forEach((page) => sectionPdf.addPage(page));
@@ -8121,6 +8134,64 @@ async function splitExistingSpecificationDocument(documentId) {
   }
 }
 
+function openSpecificationSectionEditor(documentId, sectionIndex) {
+  if (!requireSharedEditing()) return;
+  const document = state.projectDocuments.find((item) => item.id === documentId && item.type === "specifications" && !item.deletedAt);
+  const section = document?.sections?.[Number(sectionIndex)];
+  if (!document || !section) return;
+  state.editingProjectDocumentSection = { documentId, sectionIndex: Number(sectionIndex) };
+  els.specificationSectionNumber.value = section.number;
+  els.specificationSectionTitle.value = section.title;
+  els.specificationSectionStartPage.value = section.startPage;
+  els.specificationSectionEndPage.value = section.endPage;
+  els.specificationSectionEditStatus.textContent = "";
+  els.specificationSectionDialog.showModal();
+}
+
+function closeSpecificationSectionEditor() {
+  state.editingProjectDocumentSection = null;
+  els.specificationSectionDialog.close();
+}
+
+async function saveSpecificationSectionEdit(event) {
+  event.preventDefault();
+  if (!requireSharedEditing()) return;
+  const editing = state.editingProjectDocumentSection;
+  const document = state.projectDocuments.find((item) => item.id === editing?.documentId && !item.deletedAt);
+  const oldSection = document?.sections?.[editing?.sectionIndex];
+  if (!document || !oldSection) return;
+  const number = normalizeSpecificationNumber(els.specificationSectionNumber.value);
+  const title = clean(els.specificationSectionTitle.value);
+  const startPage = Number(els.specificationSectionStartPage.value);
+  const endPage = Number(els.specificationSectionEndPage.value);
+  if (!number) return void (els.specificationSectionEditStatus.textContent = "Enter a valid specification section number.");
+  if (!title) return void (els.specificationSectionEditStatus.textContent = "Enter a section title.");
+  if (!Number.isInteger(startPage) || !Number.isInteger(endPage) || startPage < 1 || endPage < startPage) {
+    return void (els.specificationSectionEditStatus.textContent = "Enter a valid page range.");
+  }
+  const submit = els.specificationSectionForm.querySelector("button[type='submit']");
+  submit.disabled = true;
+  els.specificationSectionEditStatus.textContent = "Rebuilding section PDF...";
+  try {
+    const sourceBytes = await signedStorageBytes(document.path, `The specification "${document.title}"`);
+    const [updatedSection] = await createSpecificationSectionPdfs(sourceBytes, document.path, [{ number, title, startPage, endPage }]);
+    if (oldSection.path && oldSection.path !== updatedSection.path) {
+      await state.supabaseClient.storage.from(SUBMITTAL_FILE_BUCKET).remove([oldSection.path]);
+    }
+    document.sections[editing.sectionIndex] = updatedSection;
+    document.sections.sort((a, b) => a.startPage - b.startPage || a.number.localeCompare(b.number, undefined, { numeric: true }));
+    document.updatedAt = new Date().toISOString();
+    queueSharedSave();
+    closeSpecificationSectionEditor();
+    renderProjectDocuments();
+    els.projectDocumentStatus.textContent = `${number} - ${title} updated.`;
+  } catch (error) {
+    els.specificationSectionEditStatus.textContent = `The section could not be updated: ${error.message}`;
+  } finally {
+    submit.disabled = !canEditSharedData();
+  }
+}
+
 async function openProjectDocument(documentId, pageNumber = 1) {
   const document = state.projectDocuments.find((item) => item.id === documentId && !item.deletedAt);
   if (!document) return;
@@ -8155,11 +8226,12 @@ function renderProjectDocuments() {
     return `<section class="panel project-document-group"><div class="section-heading"><h3>${labels[type]}</h3><span>${records.length}</span></div>
       ${records.map((document) => `<article class="project-document-card">
         <div class="project-document-card-header"><div><h4>${escapeHtml(document.title)}</h4><p>${escapeHtml(document.fileName)} · ${escapeHtml(fileSizeLabel(document.size))}</p></div><div class="admin-row-actions"><button class="ghost-button" type="button" data-open-project-document="${escapeHtml(document.id)}">Open Full PDF</button>${type === "specifications" ? `<button class="ghost-button" type="button" data-split-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>${(document.sections || []).some((section) => section.path) ? "Rebuild Section PDFs" : "Create Section PDFs"}</button>` : ""}<button class="icon-row-button danger" type="button" data-remove-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>×</button></div></div>
-        ${type === "specifications" ? `<div class="specification-section-index">${(document.sections || []).map((section) => `<button type="button" data-open-project-document="${escapeHtml(document.id)}" data-document-page="${section.startPage}"><strong>${escapeHtml(section.number)}</strong><span>${escapeHtml(section.title)}</span><small>${section.path ? "Separate PDF" : "Open at"} · Pages ${section.startPage}-${section.endPage}</small></button>`).join("") || `<p class="empty">No searchable section headings were detected. Open the full PDF to view this specification.</p>`}</div>` : ""}
+        ${type === "specifications" ? `<div class="specification-section-index">${(document.sections || []).map((section, sectionIndex) => `<article class="specification-section-card"><button class="specification-section-open" type="button" data-open-project-document="${escapeHtml(document.id)}" data-document-page="${section.startPage}"><strong>${escapeHtml(section.number)}</strong><span>${escapeHtml(section.title)}</span><small>${section.path ? "Separate PDF" : "Open at"} · Pages ${section.startPage}-${section.endPage}</small></button><button class="specification-section-edit" type="button" data-edit-project-section="${sectionIndex}" data-project-document="${escapeHtml(document.id)}" ${canEditSharedData() ? "" : "disabled"}>Edit</button></article>`).join("") || `<p class="empty">No searchable section headings were detected. Open the full PDF to view this specification.</p>`}</div>` : ""}
       </article>`).join("") || `<p class="empty">No ${labels[type].toLowerCase()} uploaded.</p>`}</section>`;
   }).join("");
   els.projectDocumentList.querySelectorAll("[data-open-project-document]").forEach((button) => button.addEventListener("click", () => openProjectDocument(button.dataset.openProjectDocument, button.dataset.documentPage)));
   els.projectDocumentList.querySelectorAll("[data-split-project-document]").forEach((button) => button.addEventListener("click", () => splitExistingSpecificationDocument(button.dataset.splitProjectDocument)));
+  els.projectDocumentList.querySelectorAll("[data-edit-project-section]").forEach((button) => button.addEventListener("click", () => openSpecificationSectionEditor(button.dataset.projectDocument, button.dataset.editProjectSection)));
   els.projectDocumentList.querySelectorAll("[data-remove-project-document]").forEach((button) => button.addEventListener("click", () => removeProjectDocument(button.dataset.removeProjectDocument)));
   updateSharedEditingControls();
 }
@@ -9208,6 +9280,12 @@ async function init() {
 
   els.templateUploadForm.addEventListener("submit", uploadDocumentTemplate);
   els.projectDocumentForm.addEventListener("submit", uploadProjectDocument);
+  els.specificationSectionForm.addEventListener("submit", saveSpecificationSectionEdit);
+  els.specificationSectionDialogClose.addEventListener("click", closeSpecificationSectionEditor);
+  els.specificationSectionCancel.addEventListener("click", closeSpecificationSectionEditor);
+  els.specificationSectionDialog.addEventListener("close", () => {
+    state.editingProjectDocumentSection = null;
+  });
   els.documentProject.addEventListener("change", () => {
     resetDistributionContactForm();
     renderDocuments();

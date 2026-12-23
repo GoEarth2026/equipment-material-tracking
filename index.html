@@ -804,6 +804,26 @@
       </div>
     </dialog>
 
+    <dialog class="delivery-dialog specification-section-dialog" id="specificationSectionDialog">
+      <form id="specificationSectionForm">
+        <div class="delivery-dialog-header">
+          <div><h3>Edit Specification Section</h3><p class="delivery-dialog-item">Update the section details and regenerate its separate PDF.</p></div>
+          <button class="icon-row-button" id="specificationSectionDialogClose" type="button" aria-label="Close section editor">×</button>
+        </div>
+        <div class="delivery-dialog-grid">
+          <label>SECTION NUMBER<input id="specificationSectionNumber" type="text" required /></label>
+          <label>SECTION TITLE<input id="specificationSectionTitle" type="text" required /></label>
+          <label>START PAGE<input id="specificationSectionStartPage" type="number" min="1" step="1" required /></label>
+          <label>END PAGE<input id="specificationSectionEndPage" type="number" min="1" step="1" required /></label>
+        </div>
+        <p class="project-document-status" id="specificationSectionEditStatus" aria-live="polite"></p>
+        <div class="delivery-dialog-actions">
+          <button class="ghost-button" id="specificationSectionCancel" type="button">Cancel</button>
+          <button class="ghost-button primary-action" type="submit">Save Section</button>
+        </div>
+      </form>
+    </dialog>
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
@@ -811,6 +831,6 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=split-specifications7"></script>
+    <script src="./app.js?v=editable-specifications1"></script>
   </body>
 </html>

@@ -2808,21 +2808,30 @@ dd {
   margin-top: 12px;
 }
 
-.specification-section-index button {
+.specification-section-card {
+  position: relative;
+  min-height: 68px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.specification-section-open {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 3px 10px;
   min-height: 68px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #fff;
+  width: 100%;
+  padding: 10px 58px 10px 12px;
+  border: 0;
+  background: transparent;
   color: var(--ink);
   text-align: left;
   cursor: pointer;
 }
 
-.specification-section-index button:hover {
+.specification-section-card:hover {
   border-color: var(--accent);
   background: #fff8f1;
 }
@@ -2838,6 +2847,26 @@ dd {
 
 .specification-section-index small {
   color: var(--muted);
+}
+
+.specification-section-edit {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.specification-section-edit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.specification-section-dialog {
+  width: min(720px, calc(100vw - 32px));
 }
 
 @media (max-width: 1080px) {
