@@ -6237,7 +6237,7 @@ function issueSelectedVendorPurchaseOrder() {
   if (!confirm(`Issue PO ${poNumber} to ${vendor.name} for ${formattedMoney(total)}? ${completionMessage}`)) return;
   const now = new Date().toISOString();
   request.purchaseOrders ||= [];
-  request.purchaseOrders.push({
+  const newPurchaseOrder = {
     id: `po-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
     poNumber,
     vendorId: vendor.id,
@@ -6246,7 +6246,9 @@ function issueSelectedVendorPurchaseOrder() {
     issuedBy: actorLabel(),
     baselineItems,
     changeOrders: [],
-  });
+  };
+  request.purchaseOrders.push(newPurchaseOrder);
+  state.selectedPurchasingPoId = newPurchaseOrder.id;
   const issuedKeys = new Set(baselineItems.map((line) => line.rowKey));
   request.rowKeys = request.rowKeys.filter((key) => !issuedKeys.has(key));
   issuedKeys.forEach((key) => {
@@ -6962,10 +6964,27 @@ function projectPurchaseOrders() {
 
 function renderPurchasingPoSummary() {
   const records = projectPurchaseOrders();
+  const pendingAssignments = buyoutGroupsForProject().flatMap((group) => {
+    const requestItems = new Map(pricingRequestItems(group).map(({ row }) => [rowKey(row), row]));
+    return (group.vendors || []).map((vendor) => {
+      const keys = (group.rowKeys || []).filter((key) => group.awards?.[key] === vendor.id);
+      if (!keys.length) return null;
+      const total = keys.reduce((sum, key) => {
+        const row = requestItems.get(key);
+        const unitPrice = pricingQuote(group, vendor.id, key).unitPrice;
+        return sum + (row && unitPrice !== "" && unitPrice !== undefined ? (numeric(row[FIELD.quantity]) || 0) * Number(unitPrice) : 0);
+      }, 0);
+      return { group, vendor, keys, total };
+    }).filter(Boolean);
+  });
   const selectedRecord = records.find(({ purchaseOrder }) => purchaseOrder.id === state.selectedPurchasingPoId) || null;
   if (state.selectedPurchasingPoId && !selectedRecord) state.selectedPurchasingPoId = "";
   els.purchasingPoSummaryCount.textContent = `${records.length} purchase order${records.length === 1 ? "" : "s"}`;
-  els.purchasingPoSummaryList.innerHTML = records.length ? `<div class="purchasing-po-summary-table-wrap"><table class="purchasing-po-summary-table">
+  const pendingHtml = pendingAssignments.length ? `<section class="pending-po-assignments"><div class="section-heading"><h4>Pending PO Assignments</h4><span>${pendingAssignments.reduce((sum, item) => sum + item.keys.length, 0)} awarded items</span></div><div class="purchasing-po-summary-table-wrap"><table class="purchasing-po-summary-table">
+    <thead><tr><th>Status</th><th>Vendor</th><th>Buyout Group</th><th>Items</th><th>Priced Total</th></tr></thead>
+    <tbody>${pendingAssignments.map(({ group, vendor, keys, total }) => `<tr><td><span class="pending-po-badge">Awaiting PO</span></td><td><strong>${escapeHtml(vendor.name)}</strong></td><td>${escapeHtml(group.name)}</td><td class="number-cell">${keys.length}</td><td class="number-cell">${escapeHtml(formattedMoney(total))}</td></tr>`).join("")}</tbody>
+  </table></div></section>` : "";
+  const issuedHtml = records.length ? `<div class="purchasing-po-summary-table-wrap"><table class="purchasing-po-summary-table">
     <thead><tr><th>PO Number</th><th>Vendor</th><th>Buyout Group</th><th>Issued</th><th>Items</th><th>Current Commitment</th></tr></thead>
     <tbody>${records.map(({ group, purchaseOrder }) => {
       const lines = purchaseOrderReportLines(purchaseOrder);
@@ -6981,6 +7000,7 @@ function renderPurchasingPoSummary() {
       </tr>`;
     }).join("")}</tbody>
   </table></div>` : `<p class="empty">No purchase orders have been issued for this project.</p>`;
+  els.purchasingPoSummaryList.innerHTML = `${pendingHtml}${issuedHtml}`;
   els.purchasingPoSummaryList.querySelectorAll("[data-open-purchasing-po]").forEach((button) => {
     button.addEventListener("click", () => {
       state.selectedPurchasingPoId = state.selectedPurchasingPoId === button.dataset.openPurchasingPo ? "" : button.dataset.openPurchasingPo;

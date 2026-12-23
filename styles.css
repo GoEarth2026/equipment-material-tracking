@@ -2400,6 +2400,23 @@ tr:hover td {
   box-shadow: inset 4px 0 0 #c95e5e;
 }
 
+.pending-po-assignments {
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--line);
+}
+
+.pending-po-badge {
+  display: inline-block;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: #fff0d9;
+  color: #8a4b08;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 .pricing-request-toolbar label,
 .pricing-award-toolbar label,
 .pricing-po-toolbar label {
