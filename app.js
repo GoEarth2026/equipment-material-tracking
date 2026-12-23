@@ -5776,11 +5776,38 @@ function pricingQuote(request, vendorId, rowKeyValue) {
 }
 
 function pricingRequestIsFinalized(request = activePricingRequest()) {
-  return Boolean(request?.finalizedAt);
+  return Boolean(request?.finalizedAt && !(request?.rowKeys || []).length && pricingPurchaseOrders(request).length);
 }
 
 function pricingPurchaseOrders(request = activePricingRequest()) {
   return Array.isArray(request?.purchaseOrders) ? request.purchaseOrders : [];
+}
+
+function reconcileBuyoutGroupProgress(request) {
+  if (!request) return false;
+  const issuedKeys = new Set(pricingPurchaseOrders(request).flatMap((purchaseOrder) => (purchaseOrder.baselineItems || []).map((line) => line.rowKey)).filter(Boolean));
+  const previousKeys = request.rowKeys || [];
+  const remainingKeys = previousKeys.filter((key) => !issuedKeys.has(key));
+  let changed = remainingKeys.length !== previousKeys.length;
+  if (changed) {
+    request.rowKeys = remainingKeys;
+    issuedKeys.forEach((key) => {
+      if (request.awards) delete request.awards[key];
+      Object.values(request.quotes || {}).forEach((quotes) => { if (quotes) delete quotes[key]; });
+    });
+  }
+  if (remainingKeys.length === 0 && pricingPurchaseOrders(request).length) {
+    if (!request.finalizedAt) {
+      request.finalizedAt = pricingPurchaseOrders(request).map((purchaseOrder) => purchaseOrder.issuedAt).filter(Boolean).sort().at(-1) || new Date().toISOString();
+      changed = true;
+    }
+  } else if (request.finalizedAt) {
+    delete request.finalizedAt;
+    delete request.finalizedBy;
+    changed = true;
+  }
+  if (changed) request.updatedAt = new Date().toISOString();
+  return changed;
 }
 
 function appendMaterialPoNumber(row, poNumber) {
@@ -5880,7 +5907,7 @@ function purchaseOrderReportLines(purchaseOrder) {
 }
 
 function finalizedPricingEditWarning() {
-  alert("This Buyout Group was finalized when its first PO was issued. Use a Change Order to add or deduct material.");
+  alert("Every item in this Buyout Group has been placed on an issued PO. Use a Change Order to add or deduct material.");
 }
 
 function pricingRequestItems(request = activePricingRequest()) {
@@ -6204,7 +6231,11 @@ function issueSelectedVendorPurchaseOrder() {
   });
   if (!baselineItems.length) return alert(`No priced items are awarded to ${vendor.name}. Enter pricing and award items before issuing the PO.`);
   const total = baselineItems.reduce((sum, line) => sum + line.extended, 0);
-  if (!confirm(`Issue PO ${poNumber} to ${vendor.name} for ${formattedMoney(total)}? The Buyout Group will be locked and later changes must be entered as Change Orders.`)) return;
+  const remainingAfterIssue = request.rowKeys.length - baselineItems.length;
+  const completionMessage = remainingAfterIssue > 0
+    ? `${remainingAfterIssue} item${remainingAfterIssue === 1 ? " will" : "s will"} remain active in this Buyout Group.`
+    : "All items will be covered and this Buyout Group will be finalized.";
+  if (!confirm(`Issue PO ${poNumber} to ${vendor.name} for ${formattedMoney(total)}? ${completionMessage}`)) return;
   const now = new Date().toISOString();
   request.purchaseOrders ||= [];
   request.purchaseOrders.push({
@@ -6217,8 +6248,20 @@ function issueSelectedVendorPurchaseOrder() {
     baselineItems,
     changeOrders: [],
   });
-  request.finalizedAt ||= now;
-  request.finalizedBy ||= actorLabel();
+  const issuedKeys = new Set(baselineItems.map((line) => line.rowKey));
+  request.rowKeys = request.rowKeys.filter((key) => !issuedKeys.has(key));
+  issuedKeys.forEach((key) => {
+    if (request.awards) delete request.awards[key];
+    Object.values(request.quotes || {}).forEach((quotes) => { if (quotes) delete quotes[key]; });
+    state.selectedPricingAwardRows.delete(key);
+  });
+  if (request.rowKeys.length === 0) {
+    request.finalizedAt = now;
+    request.finalizedBy = actorLabel();
+  } else {
+    delete request.finalizedAt;
+    delete request.finalizedBy;
+  }
   request.updatedAt = now;
   baselineItems.forEach((line) => {
     const materialRow = state.rows.find((row) => rowKey(row) === line.rowKey);
@@ -6970,13 +7013,7 @@ function renderBuyoutGroupManager() {
   const canRename = ["admin", "editor"].includes(state.currentRole);
   const canDelete = state.currentRole === "admin";
   els.buyoutGroupCount.textContent = `${groups.length} group${groups.length === 1 ? "" : "s"}`;
-  els.buyoutGroupList.innerHTML = groups.map((group) => `<div class="buyout-group-entry"><button class="ghost-button ${group.id === state.activePricingRequestId ? "is-active" : ""}" type="button" data-open-buyout-group="${escapeHtml(group.id)}">${escapeHtml(group.name)} (${(group.rowKeys || []).length})${group.finalizedAt ? " - Finalized" : ""}</button>${canRename ? `<button class="icon-row-button" type="button" data-rename-buyout-group="${escapeHtml(group.id)}" aria-label="Rename ${escapeHtml(group.name)}" title="Rename Buyout Group">✎</button>` : ""}${canDelete ? `<button class="icon-row-button danger" type="button" data-delete-buyout-group="${escapeHtml(group.id)}" aria-label="Delete ${escapeHtml(group.name)}" title="Delete Buyout Group">×</button>` : ""}</div>`).join("") || `<span class="meta">No Buyout Groups have been created for this project.</span>`;
-  els.buyoutGroupList.querySelectorAll("[data-open-buyout-group]").forEach((button) => {
-    button.addEventListener("click", () => {
-      state.activePricingRequestId = button.dataset.openBuyoutGroup;
-      renderPurchasing();
-    });
-  });
+  els.buyoutGroupList.innerHTML = groups.map((group) => `<div class="buyout-group-entry ${group.id === state.activePricingRequestId ? "is-active" : ""}"><div class="buyout-group-entry-label"><strong>${escapeHtml(group.name)}</strong><span>${(group.rowKeys || []).length} active item${(group.rowKeys || []).length === 1 ? "" : "s"}${pricingRequestIsFinalized(group) ? " · Finalized" : ""}</span></div>${canRename ? `<button class="icon-row-button" type="button" data-rename-buyout-group="${escapeHtml(group.id)}" aria-label="Rename ${escapeHtml(group.name)}" title="Rename Buyout Group">✎</button>` : ""}${canDelete ? `<button class="icon-row-button danger" type="button" data-delete-buyout-group="${escapeHtml(group.id)}" aria-label="Delete ${escapeHtml(group.name)}" title="Delete Buyout Group">×</button>` : ""}</div>`).join("") || `<span class="meta">No Buyout Groups have been created for this project.</span>`;
   els.buyoutGroupList.querySelectorAll("[data-rename-buyout-group]").forEach((button) => {
     button.addEventListener("click", () => renameBuyoutGroup(button.dataset.renameBuyoutGroup));
   });
@@ -6988,7 +7025,7 @@ function renderBuyoutGroupManager() {
 function renderPricingRequestControls() {
   const requests = buyoutGroupsForProject();
   const request = activePricingRequest();
-  els.pricingRequestSelect.innerHTML = `<option value="">Select Buyout Group</option>${requests.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === request?.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}`;
+  els.pricingRequestSelect.innerHTML = `<option value="">Select Buyout Group</option>${requests.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === request?.id ? "selected" : ""}>${escapeHtml(item.name)} · ${(item.rowKeys || []).length} active item${(item.rowKeys || []).length === 1 ? "" : "s"}${pricingRequestIsFinalized(item) ? " · Finalized" : ""}</option>`).join("")}`;
   const vendors = request?.vendors || [];
   const currentVendorId = vendors.some((vendor) => vendor.id === els.pricingVendorSelect.value) ? els.pricingVendorSelect.value : vendors[0]?.id || "";
   const selectedAwardVendorId = vendors.some((vendor) => vendor.id === els.pricingAwardSelectedVendor.value) ? els.pricingAwardSelectedVendor.value : "";
@@ -7023,7 +7060,7 @@ function renderPricingRequestControls() {
   els.printPricingPoDetail.disabled = !selectedPurchaseOrder;
   els.pricingPoStatus.textContent = selectedPurchaseOrder
     ? `PO ${selectedPurchaseOrder.poNumber} issued ${new Date(selectedPurchaseOrder.issuedAt).toLocaleDateString()}`
-    : finalized ? "Buyout Group finalized" : "Issue a PO to lock the Buyout Group";
+    : finalized ? "Buyout Group finalized · all items are on issued POs" : "Issue POs for all active items to finalize this Buyout Group";
   els.pricingSaveStatus.textContent = request
     ? `${request.rowKeys.length} items | ${vendors.length} vendor${vendors.length === 1 ? "" : "s"}${finalized ? ` | Finalized ${new Date(request.finalizedAt).toLocaleString()}` : ""}${request.appliedAt ? ` | Applied ${new Date(request.appliedAt).toLocaleString()}` : ""}`
     : "Create or select a Buyout Group to begin purchasing.";
@@ -7096,12 +7133,6 @@ function updatePricingComparisonRow(tableRow, request) {
 
 function renderVendorPricingReport() {
   const request = activePricingRequest();
-  const vendor = selectedPricingVendor(request);
-  const purchaseOrder = selectedVendorPurchaseOrder(request, vendor);
-  if (purchaseOrder) {
-    renderIssuedPurchaseOrderList(purchaseOrder);
-    return;
-  }
   const finalized = pricingRequestIsFinalized(request);
   const vendors = request?.vendors || [];
   const showComparison = vendors.length > 1;
@@ -7188,10 +7219,15 @@ function renderProviderReport() {
 
 function renderPurchasing() {
   if (!els.reportPricingDate.value) els.reportPricingDate.value = new Date().toISOString().slice(0, 10);
-  renderPurchasingPoSummary();
+  let reconciled = false;
+  buyoutGroupsForProject().forEach((group) => {
+    if (reconcileBuyoutGroupProgress(group)) reconciled = true;
+  });
+  if (reconciled) queueSharedSave();
   renderBuyoutGroupManager();
   renderPricingRequestControls();
   renderVendorPricingReport();
+  renderPurchasingPoSummary();
 }
 
 function providerReportWorksheetRows(lines = providerReportLines()) {
