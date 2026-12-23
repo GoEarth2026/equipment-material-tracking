@@ -215,6 +215,27 @@ p {
   gap: 5px;
 }
 
+.sidebar-home-button {
+  width: 100%;
+  margin-bottom: 10px;
+  border: 1px solid rgba(245, 132, 31, 0.7);
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: rgba(245, 132, 31, 0.12);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar-home-button:hover,
+.sidebar-home-button:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #171717;
+}
+
 .sidebar-production-brand {
   display: grid;
   gap: 6px;

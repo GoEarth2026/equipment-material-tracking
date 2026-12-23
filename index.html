@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Equipment &amp; Material Tracking</title>
-    <link rel="stylesheet" href="./styles.css?v=project-documents1" />
+    <link rel="stylesheet" href="./styles.css?v=sidebar-home1" />
   </head>
   <body>
     <section class="auth-gate" id="authGate" hidden>
@@ -62,6 +62,8 @@
           </div>
         </div>
 
+        <button class="sidebar-home-button" id="switchProjectButton" type="button" aria-label="Return to project selection">Home</button>
+
         <nav class="nav-tabs" aria-label="Views">
           <span class="nav-section-label">Project</span>
           <button class="nav-tab is-active" data-view="dashboard" type="button">Dashboard</button>
@@ -97,7 +99,6 @@
             <button class="ghost-button" id="alertsButton" type="button">Alerts <span id="alertCount">0</span></button>
             <button class="ghost-button sidebar-toggle" id="sidebarToggleButton" type="button" aria-expanded="true">Hide Menu</button>
             <select id="projectSelect" class="internal-project-select" aria-hidden="true" tabindex="-1"></select>
-            <button class="ghost-button" id="switchProjectButton" type="button">Switch Project</button>
             <label class="search">
               <span>Search</span>
               <input id="searchInput" type="search" placeholder="Tag, item, provider, notes" />
@@ -856,6 +857,6 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=purchasing-awards1"></script>
+    <script src="./app.js?v=sidebar-home1"></script>
   </body>
 </html>
