@@ -7989,10 +7989,10 @@ function specificationSectionIndex(pages) {
       : [];
     const start = structuredOpenings[0] || headingOpenings[0];
     if (!start) return null;
-    const bestTitle = [start, ...rankedPages]
-      .filter((match) => !match.isTocPage && match.title)
-      .map((match) => match.title)
-      .sort((a, b) => b.length - a.length)[0] || start.title || "Specification Section";
+    const bestTitle = start.title
+      || structuredOpenings.find((match) => match.title)?.title
+      || headingOpenings.find((match) => match.title)?.title
+      || "Specification Section";
     return { number, title: bestTitle, startPage: start.pageNumber, endPage: start.pageNumber };
   }).filter(Boolean).sort((a, b) => a.startPage - b.startPage || a.number.localeCompare(b.number, undefined, { numeric: true }));
   sections.forEach((section, index) => {
