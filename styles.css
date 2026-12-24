@@ -3470,3 +3470,26 @@ dd {
 .submittal-file-link { border: 0; padding: 0; background: transparent; color: #176b55; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer; }
 .editing-indicator { display: block; margin-top: 5px; color: #8a4b08; font-size: 0.66rem; line-height: 1.2; }
 tr.is-being-edited > td { box-shadow: inset 0 2px 0 #d97706, inset 0 -2px 0 #d97706; }
+
+/* Purchasing workflow */
+.buyout-group-select { flex: 1; min-width: 180px; border: 0; padding: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.buyout-group-select strong, .buyout-group-select span { display: block; }
+.buyout-group-select span { margin-top: 3px; color: var(--muted); font-size: 0.82rem; }
+.purchasing-supplier-section { padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.purchasing-supplier-add, .purchasing-add-item-controls { display: flex; align-items: end; gap: 10px; }
+.purchasing-supplier-add label { flex: 1; }
+.purchasing-supplier-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.purchasing-supplier-chip { display: inline-flex; align-items: center; gap: 9px; border: 1px solid #d5d8dc; border-left: 4px solid var(--accent); border-radius: 6px; background: #fff; padding: 8px 10px; }
+.purchasing-supplier-chip button { width: 24px; height: 24px; border: 0; background: transparent; color: #a62b1f; font-size: 1.15rem; cursor: pointer; }
+.purchasing-award-modes { display: grid; grid-template-columns: repeat(2, minmax(260px, 1fr)); gap: 10px; margin-top: 12px; }
+.purchasing-award-modes label { display: flex; align-items: center; gap: 9px; min-height: 50px; border: 1px solid #d5d8dc; border-radius: 6px; background: #fff; padding: 10px 12px; font-weight: 700; }
+.purchasing-award-modes label:has(input:checked) { border-color: var(--accent); background: #fff5eb; }
+.pricing-award-check-heading, .pricing-award-check-cell { min-width: 70px; text-align: center; }
+.purchasing-add-item-panel { display: flex; align-items: end; justify-content: space-between; gap: 18px; }
+.purchasing-add-item-controls select { min-width: min(520px, 55vw); }
+@media (max-width: 850px) {
+  .purchasing-award-modes { grid-template-columns: 1fr; }
+  .purchasing-add-item-panel, .purchasing-supplier-add { align-items: stretch; flex-direction: column; }
+  .purchasing-add-item-controls { width: 100%; }
+  .purchasing-add-item-controls select { min-width: 0; flex: 1; }
+}

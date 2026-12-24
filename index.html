@@ -208,65 +208,56 @@
           <div class="report-layout purchasing-layout">
             <section class="panel buyout-group-manager">
               <div class="section-heading">
-                <div><h3>1. Select Buyout Group</h3><p class="meta">Choose the group to price, award, and purchase.</p></div>
+                <div><h3>Buyout Groups</h3><p class="meta">Select the material group you want to price and purchase.</p></div>
                 <span id="buyoutGroupCount">0 groups</span>
               </div>
-              <label class="buyout-group-selector">Active Buyout Group<select id="pricingRequestSelect"><option value="">Select Buyout Group</option></select></label>
               <form class="buyout-group-form" id="buyoutGroupForm">
                 <label>New Buyout Group<input id="buyoutGroupInput" type="text" placeholder="Group name" required /></label>
                 <button class="ghost-button primary-action" type="submit">Create Buyout Group</button>
               </form>
-              <div class="buyout-group-actions">
-                <button class="ghost-button" id="savePricingRequestButton" type="button">Create Group from Selected Items</button>
-                <button class="ghost-button" id="addPricingItemsButton" type="button">Add Selected Log Items</button>
-              </div>
+              <select id="pricingRequestSelect" hidden><option value="">Select Buyout Group</option></select>
+              <button id="savePricingRequestButton" type="button" hidden>Create Group from Selected Items</button>
+              <button id="addPricingItemsButton" type="button" hidden>Add Selected Log Items</button>
               <div class="buyout-group-list" id="buyoutGroupList"></div>
             </section>
             <section class="panel pricing-request-workspace" id="pricingRequestWorkspace">
               <div class="purchasing-progress" id="purchasingProgress"></div>
-              <div class="pricing-request-toolbar">
-                <div class="purchasing-step-heading"><h3>2. Select Suppliers</h3><p class="meta">Add the vendors providing pricing for this Buyout Group.</p></div>
-                <label>Vendor for Reports / Existing PO Tools<select id="pricingVendorSelect"></select></label>
-                <label>Add Vendor<input id="pricingVendorInput" type="text" list="pricingVendorOptions" placeholder="Vendor name" /></label>
-                <button class="ghost-button" id="addPricingVendorButton" type="button">Add Vendor</button>
-                <datalist id="pricingVendorOptions"></datalist>
-                <label>Takeoff Completed<input id="reportPricingDate" type="date" /></label>
-                <button class="ghost-button" id="printPricingRequestButton" type="button">Print Blank Pricing Request</button>
+              <div class="purchasing-supplier-section">
+                <div class="section-heading"><div><h3>Suppliers</h3><p class="meta">Add suppliers that will provide pricing for the selected Buyout Group.</p></div></div>
+                <div class="purchasing-supplier-add">
+                  <label>Search or enter supplier<input id="pricingVendorInput" type="text" list="pricingVendorOptions" placeholder="Start typing a supplier name" /></label>
+                  <button class="ghost-button primary-action" id="addPricingVendorButton" type="button">Add Supplier</button>
+                  <datalist id="pricingVendorOptions"></datalist>
+                </div>
+                <div class="purchasing-supplier-list" id="purchasingSupplierList"></div>
               </div>
               <div class="pricing-award-workspace">
-                <div class="section-heading"><div><h3>3. Award Materials</h3><p class="meta">Use a row's Award Assignment for one item, select checkboxes for several items, or award the complete Buyout Group.</p></div><span id="pricingSaveStatus"></span></div>
+                <div class="section-heading"><div><h3>Pricing &amp; Awards</h3><p class="meta">Compare supplier pricing and choose how materials will be awarded.</p></div><span id="pricingSaveStatus"></span></div>
                 <div class="pricing-award-summary" id="pricingAwardSummary"></div>
-                <div class="pricing-award-toolbar">
-                  <section class="pricing-award-action">
-                    <strong>Selected Item Awards</strong>
-                    <p>First select line items using the checkboxes in the table. Then choose the vendor below.</p>
-                    <span class="pricing-selected-count" id="pricingSelectedAwardCount">0 items selected</span>
-                    <div class="pricing-award-vendor-buttons" id="pricingAwardVendorButtons"></div>
-                    <select id="pricingAwardSelectedVendor" hidden></select>
-                    <button id="pricingAwardSelectedButton" type="button" hidden>Award Selected Items</button>
-                  </section>
-                  <section class="pricing-award-action pricing-award-all-action">
-                    <strong>Award Entire List</strong>
-                    <p>Choose a vendor below to assign every active item in this Buyout Group.</p>
-                    <div class="pricing-award-vendor-buttons" id="pricingAwardAllVendorButtons"></div>
-                    <select id="pricingAwardAllVendor" hidden></select>
-                    <button id="pricingAwardAllButton" type="button" hidden>Award Entire List</button>
-                  </section>
-                  <button class="ghost-button pricing-apply-awards" id="applyPricingAwardsButton" type="button" hidden>Apply Awards to Material Log</button>
+                <div class="purchasing-award-modes">
+                  <label><input id="pricingAwardModeAuto" type="radio" name="pricingAwardMode" value="auto" /> Award each item to the lowest-priced supplier automatically</label>
+                  <label><input id="pricingAwardModeManual" type="radio" name="pricingAwardMode" value="manual" checked /> Select the supplier for each item below</label>
                 </div>
+                <span id="pricingSelectedAwardCount" hidden>0 items selected</span><div id="pricingAwardVendorButtons" hidden></div><div id="pricingAwardAllVendorButtons" hidden></div>
+                <select id="pricingAwardSelectedVendor" hidden></select><button id="pricingAwardSelectedButton" type="button" hidden>Award Selected Items</button>
+                <select id="pricingAwardAllVendor" hidden></select><button id="pricingAwardAllButton" type="button" hidden>Award Entire List</button>
+                <button id="applyPricingAwardsButton" type="button" hidden>Apply Awards</button>
               </div>
-              <div class="pricing-po-toolbar">
+              <select id="pricingVendorSelect" hidden></select>
+              <label hidden>Takeoff Completed<input id="reportPricingDate" type="date" /></label>
+              <button id="printPricingRequestButton" type="button" hidden>Print Blank Pricing Request</button>
+              <div class="pricing-po-toolbar" hidden>
                 <label hidden>PO Number<input id="pricingPoNumber" type="text" placeholder="PO number" /></label>
                 <button id="issuePricingPoButton" type="button" hidden>PO Issued</button>
                 <button class="ghost-button" id="createPricingChangeOrderButton" type="button">Create Change Order</button>
                 <button class="ghost-button" id="printPricingPoDetailButton" type="button">Print PO Detail</button>
                 <span id="pricingPoStatus"></span>
               </div>
-              <div class="pricing-po-history" id="pricingPoHistory"></div>
+              <div class="pricing-po-history" id="pricingPoHistory" hidden></div>
             </section>
             <section class="purchasing-items-heading">
-              <h3>4. Active Buyout Items</h3>
-              <p class="meta">Only items that have not yet been placed on an issued PO appear below.</p>
+              <h3>Buyout Group Materials</h3>
+              <p class="meta">Enter supplier pricing, compare costs, and award each item in the same table.</p>
             </section>
             <section class="report-summary" id="pricingReportSummary"></section>
             <section class="table-shell report-table-shell">
@@ -275,9 +266,13 @@
                 <tbody id="pricingReportBody"></tbody>
               </table>
             </section>
+            <section class="panel purchasing-add-item-panel">
+              <div><h3>Add Material Log Item</h3><p class="meta">Only items not already included in this Buyout Group are listed.</p></div>
+              <div class="purchasing-add-item-controls"><select id="purchasingAddItemSelect"><option value="">Select an item</option></select><button class="ghost-button" id="purchasingAddItemButton" type="button">Add Item</button></div>
+            </section>
             <section class="panel purchasing-po-summary">
               <div class="section-heading">
-                <div><h3>5. Purchase Order Summary</h3><p class="meta">Issued purchase orders for the current project, organized by Buyout Group.</p></div>
+                <div><h3>Draft &amp; Issued Purchase Orders</h3><p class="meta">Open a supplier's draft PO to review it and issue the final purchase order.</p></div>
                 <span id="purchasingPoSummaryCount">0 purchase orders</span>
               </div>
               <div class="purchasing-po-summary-list" id="purchasingPoSummaryList"></div>

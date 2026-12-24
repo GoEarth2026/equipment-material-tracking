@@ -323,6 +323,11 @@ const els = {
   pricingVendorInput: document.querySelector("#pricingVendorInput"),
   pricingVendorOptions: document.querySelector("#pricingVendorOptions"),
   addPricingVendor: document.querySelector("#addPricingVendorButton"),
+  purchasingSupplierList: document.querySelector("#purchasingSupplierList"),
+  pricingAwardModeAuto: document.querySelector("#pricingAwardModeAuto"),
+  pricingAwardModeManual: document.querySelector("#pricingAwardModeManual"),
+  purchasingAddItemSelect: document.querySelector("#purchasingAddItemSelect"),
+  purchasingAddItemButton: document.querySelector("#purchasingAddItemButton"),
   pricingAwardAllVendor: document.querySelector("#pricingAwardAllVendor"),
   pricingAwardAll: document.querySelector("#pricingAwardAllButton"),
   pricingAwardSelectedVendor: document.querySelector("#pricingAwardSelectedVendor"),
@@ -6124,6 +6129,62 @@ function addPricingVendor() {
   renderVendorPricingReport();
 }
 
+function removePricingVendor(vendorId) {
+  if (!requireSharedEditing()) return;
+  const request = activePricingRequest();
+  const vendor = request?.vendors?.find((item) => item.id === vendorId);
+  if (!request || !vendor || pricingRequestIsFinalized(request)) return;
+  const awardedCount = (request.rowKeys || []).filter((key) => request.awards?.[key] === vendorId).length;
+  if (!confirm(`Remove ${vendor.name} from this Buyout Group?${awardedCount ? ` ${awardedCount} award assignment${awardedCount === 1 ? "" : "s"} will also be cleared.` : ""}`)) return;
+  request.vendors = request.vendors.filter((item) => item.id !== vendorId);
+  if (request.quotes) delete request.quotes[vendorId];
+  Object.keys(request.awards || {}).forEach((key) => {
+    if (request.awards[key] === vendorId) delete request.awards[key];
+  });
+  request.updatedAt = new Date().toISOString();
+  queueSharedSave();
+  renderPurchasing();
+}
+
+function applyLowestPricingAwards(request = activePricingRequest()) {
+  if (!request || request.awardMode !== "auto") return;
+  request.awards ||= {};
+  (request.rowKeys || []).forEach((key) => {
+    const priced = (request.vendors || []).map((vendor) => ({
+      vendor,
+      price: Number(pricingQuote(request, vendor.id, key).unitPrice),
+      raw: pricingQuote(request, vendor.id, key).unitPrice,
+    })).filter((bid) => bid.raw !== "" && bid.raw !== undefined && Number.isFinite(bid.price));
+    if (!priced.length) delete request.awards[key];
+    else request.awards[key] = priced.sort((a, b) => a.price - b.price || a.vendor.name.localeCompare(b.vendor.name))[0].vendor.id;
+  });
+  syncPricingAwardsToMaterialLog(request, request.rowKeys || []);
+  request.updatedAt = new Date().toISOString();
+  queueSharedSave();
+}
+
+function setPricingAwardMode(mode) {
+  if (!requireSharedEditing()) return;
+  const request = activePricingRequest();
+  if (!request || pricingRequestIsFinalized(request)) return;
+  request.awardMode = mode === "auto" ? "auto" : "manual";
+  if (request.awardMode === "auto") applyLowestPricingAwards(request);
+  else queueSharedSave();
+  renderPurchasing();
+}
+
+function addMaterialLogItemToBuyoutGroup() {
+  if (!requireSharedEditing()) return;
+  const request = activePricingRequest();
+  const key = els.purchasingAddItemSelect.value;
+  const row = state.rows.find((item) => rowKey(item) === key);
+  if (!request || !row || pricingRequestIsFinalized(request)) return;
+  if (!(request.rowKeys || []).includes(key)) request.rowKeys = [...(request.rowKeys || []), key];
+  request.updatedAt = new Date().toISOString();
+  saveCellEdit(row, FIELD.buyoutGroup, request.name);
+  renderPurchasing();
+}
+
 function addSelectedItemsToPricingRequest() {
   if (!requireSharedEditing()) return;
   const request = activePricingRequest();
@@ -7091,8 +7152,8 @@ function renderPurchasingPoSummary() {
   const selectedRecord = records.find(({ purchaseOrder }) => purchaseOrder.id === state.selectedPurchasingPoId) || null;
   if (state.selectedPurchasingPoId && !selectedRecord) state.selectedPurchasingPoId = "";
   els.purchasingPoSummaryCount.textContent = `${records.length} purchase order${records.length === 1 ? "" : "s"}`;
-  const pendingHtml = pendingAssignments.length ? `<section class="pending-po-assignments"><div class="section-heading"><h4>Pending PO Assignments</h4><span>${pendingAssignments.reduce((sum, item) => sum + item.keys.length, 0)} awarded items</span></div><div class="pending-po-grid">
-    ${pendingAssignments.map(({ group, vendor, keys, total }) => `<article class="pending-po-card"><div><span class="pending-po-badge">Awaiting PO</span><h5>${escapeHtml(vendor.name)}</h5><p>${escapeHtml(group.name)}</p></div><dl><div><dt>Items</dt><dd>${keys.length}</dd></div><div><dt>Priced Total</dt><dd>${escapeHtml(formattedMoney(total))}</dd></div></dl><button class="ghost-button primary-action" type="button" data-issue-pending-po="${escapeHtml(group.id)}" data-pending-vendor="${escapeHtml(vendor.id)}">Issue PO</button></article>`).join("")}
+  const pendingHtml = pendingAssignments.length ? `<section class="pending-po-assignments"><div class="section-heading"><h4>Draft Purchase Orders</h4><span>${pendingAssignments.reduce((sum, item) => sum + item.keys.length, 0)} awarded items</span></div><div class="pending-po-grid">
+    ${pendingAssignments.map(({ group, vendor, keys, total }) => `<article class="pending-po-card"><div><span class="pending-po-badge">Draft PO</span><h5>${escapeHtml(vendor.name)}</h5><p>${escapeHtml(group.name)}</p></div><dl><div><dt>Items</dt><dd>${keys.length}</dd></div><div><dt>Priced Total</dt><dd>${escapeHtml(formattedMoney(total))}</dd></div></dl><button class="ghost-button primary-action" type="button" data-issue-pending-po="${escapeHtml(group.id)}" data-pending-vendor="${escapeHtml(vendor.id)}">Review &amp; Issue PO</button></article>`).join("")}
   </div></section>` : "";
   const issuedHtml = records.length ? `<div class="purchasing-po-summary-table-wrap"><table class="purchasing-po-summary-table">
     <thead><tr><th>PO Number</th><th>Vendor</th><th>Buyout Group</th><th>Issued</th><th>Items</th><th>Current Commitment</th></tr></thead>
@@ -7146,7 +7207,14 @@ function renderBuyoutGroupManager() {
   const canRename = ["admin", "editor"].includes(state.currentRole);
   const canDelete = state.currentRole === "admin";
   els.buyoutGroupCount.textContent = `${groups.length} group${groups.length === 1 ? "" : "s"}`;
-  els.buyoutGroupList.innerHTML = groups.map((group) => `<div class="buyout-group-entry ${group.id === state.activePricingRequestId ? "is-active" : ""}"><div class="buyout-group-entry-label"><strong>${escapeHtml(group.name)}</strong><span>${(group.rowKeys || []).length} active item${(group.rowKeys || []).length === 1 ? "" : "s"}${pricingRequestIsFinalized(group) ? " · Finalized" : ""}</span></div>${canRename ? `<button class="icon-row-button" type="button" data-rename-buyout-group="${escapeHtml(group.id)}" aria-label="Rename ${escapeHtml(group.name)}" title="Rename Buyout Group">✎</button>` : ""}${canDelete ? `<button class="icon-row-button danger" type="button" data-delete-buyout-group="${escapeHtml(group.id)}" aria-label="Delete ${escapeHtml(group.name)}" title="Delete Buyout Group">×</button>` : ""}</div>`).join("") || `<span class="meta">No Buyout Groups have been created for this project.</span>`;
+  els.buyoutGroupList.innerHTML = groups.map((group) => `<div class="buyout-group-entry ${group.id === state.activePricingRequestId ? "is-active" : ""}"><button class="buyout-group-select" type="button" data-select-buyout-group="${escapeHtml(group.id)}"><strong>${escapeHtml(group.name)}</strong><span>${(group.rowKeys || []).length} active item${(group.rowKeys || []).length === 1 ? "" : "s"}${pricingRequestIsFinalized(group) ? " · Finalized" : ""}</span></button>${canRename ? `<button class="icon-row-button" type="button" data-rename-buyout-group="${escapeHtml(group.id)}" aria-label="Rename ${escapeHtml(group.name)}" title="Rename Buyout Group">✎</button>` : ""}${canDelete ? `<button class="icon-row-button danger" type="button" data-delete-buyout-group="${escapeHtml(group.id)}" aria-label="Delete ${escapeHtml(group.name)}" title="Delete Buyout Group">×</button>` : ""}</div>`).join("") || `<span class="meta">No Buyout Groups have been created for this project.</span>`;
+  els.buyoutGroupList.querySelectorAll("[data-select-buyout-group]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.activePricingRequestId = button.dataset.selectBuyoutGroup;
+      state.selectedPricingAwardRows.clear();
+      renderPurchasing();
+    });
+  });
   els.buyoutGroupList.querySelectorAll("[data-rename-buyout-group]").forEach((button) => {
     button.addEventListener("click", () => renameBuyoutGroup(button.dataset.renameBuyoutGroup));
   });
@@ -7173,6 +7241,17 @@ function renderPricingRequestControls() {
   els.pricingVendorOptions.innerHTML = state.adminLists.suppliers.map((vendor) => `<option value="${escapeHtml(vendor)}"></option>`).join("");
   els.reportPricingDate.value = request?.completedDate || els.reportPricingDate.value || new Date().toISOString().slice(0, 10);
   const finalized = pricingRequestIsFinalized(request);
+  const awardMode = request?.awardMode === "auto" ? "auto" : "manual";
+  els.pricingAwardModeAuto.checked = awardMode === "auto";
+  els.pricingAwardModeManual.checked = awardMode === "manual";
+  els.pricingAwardModeAuto.disabled = !request || finalized || !canEditSharedData();
+  els.pricingAwardModeManual.disabled = !request || finalized || !canEditSharedData();
+  els.purchasingSupplierList.innerHTML = vendors.length ? vendors.map((vendor) => `<span class="purchasing-supplier-chip"><strong>${escapeHtml(vendor.name)}</strong><button type="button" data-remove-pricing-vendor="${escapeHtml(vendor.id)}" aria-label="Remove ${escapeHtml(vendor.name)}" title="Remove supplier" ${finalized || !canEditSharedData() ? "disabled" : ""}>×</button></span>`).join("") : `<span class="meta">No suppliers have been added to this Buyout Group.</span>`;
+  els.purchasingSupplierList.querySelectorAll("[data-remove-pricing-vendor]").forEach((button) => button.addEventListener("click", () => removePricingVendor(button.dataset.removePricingVendor)));
+  const availableRows = request ? state.rows.filter((row) => !(request.rowKeys || []).includes(rowKey(row))).sort((a, b) => reportItemLabel(a).localeCompare(reportItemLabel(b))) : [];
+  els.purchasingAddItemSelect.innerHTML = `<option value="">Select a Material Log item</option>${availableRows.map((row) => `<option value="${escapeHtml(rowKey(row))}">${escapeHtml(reportItemLabel(row))}</option>`).join("")}`;
+  els.purchasingAddItemSelect.disabled = !request || finalized || !availableRows.length || !canEditSharedData();
+  els.purchasingAddItemButton.disabled = !request || finalized || !availableRows.length || !canEditSharedData();
   const activeItemCount = request?.rowKeys?.length || 0;
   const awardedItemCount = (request?.rowKeys || []).filter((key) => request?.awards?.[key]).length;
   const progressStage = finalized ? 4 : !request || !vendors.length || !activeItemCount ? 1 : awardedItemCount < activeItemCount ? 2 : 3;
@@ -7296,29 +7375,27 @@ function renderVendorPricingReport() {
   const comparisonHeaders = showComparison
     ? `<th class="pricing-comparison-heading" rowspan="2">Lowest Unit Cost</th><th class="pricing-comparison-heading" rowspan="2">Lowest Extended Cost</th><th class="pricing-comparison-heading" rowspan="2">Lowest Unit Cost Vendor</th>`
     : "";
-  const vendorHeaders = vendors.map((item) => `<th class="pricing-vendor-heading" colspan="2">${escapeHtml(item.name)}</th>`).join("");
-  const vendorSubheaders = vendors.map(() => "<th>Unit Cost</th><th>Extended Cost</th>").join("");
-  els.pricingReportHead.innerHTML = `<tr><th rowspan="2" class="pricing-select-heading"><span>Select</span><input type="checkbox" data-select-all-pricing-awards aria-label="Select all material items for award" /></th><th rowspan="2">Category</th><th rowspan="2">Item</th><th rowspan="2">Qty</th><th rowspan="2">Units</th><th rowspan="2">Notes</th>${comparisonHeaders}${vendorHeaders}<th rowspan="2">Award Assignment</th><th rowspan="2">Remove</th></tr><tr>${vendorSubheaders}</tr>`;
-  const columnCount = 8 + (showComparison ? 3 : 0) + (vendors.length * 2);
+  const vendorHeaders = vendors.map((item) => `<th class="pricing-vendor-heading" colspan="3">${escapeHtml(item.name)}</th>`).join("");
+  const vendorSubheaders = vendors.map((item) => `<th class="pricing-award-check-heading">Award<br><input type="checkbox" data-award-all-to-vendor="${escapeHtml(item.id)}" aria-label="Award all items to ${escapeHtml(item.name)}" /></th><th>Unit Cost</th><th>Extended Cost</th>`).join("");
+  els.pricingReportHead.innerHTML = `<tr><th rowspan="2">Category</th><th rowspan="2">Item Description</th><th rowspan="2">Qty</th><th rowspan="2">Units</th><th rowspan="2">Notes</th>${comparisonHeaders}${vendorHeaders}<th rowspan="2">Remove</th></tr><tr>${vendorSubheaders}</tr>`;
+  const columnCount = 6 + (showComparison ? 3 : 0) + (vendors.length * 3);
   els.pricingReportBody.innerHTML = items.map(({ row }) => {
     const key = rowKey(row);
     const quantity = numeric(row[FIELD.quantity]) || 0;
     const comparisonCells = showComparison ? `<td class="number-cell" data-lowest-unit></td><td class="number-cell" data-lowest-extended></td><td data-lowest-vendor></td>` : "";
     const bidCells = vendors.map((item) => {
       const unitPrice = pricingQuote(request, item.id, key).unitPrice ?? "";
-      return `<td data-pricing-unit-cell="${escapeHtml(item.id)}"><input class="pricing-cell-input" type="number" min="0" step="any" data-pricing-unit-price data-pricing-vendor-id="${escapeHtml(item.id)}" value="${escapeHtml(unitPrice)}" aria-label="${escapeHtml(item.name)} unit cost for ${escapeHtml(reportItemLabel(row))}" ${canEditSharedData() && !finalized ? "" : "disabled"} /></td><td class="number-cell" data-pricing-extended-cell="${escapeHtml(item.id)}"></td>`;
+      const awarded = request?.awards?.[key] === item.id;
+      return `<td class="pricing-award-check-cell"><input type="checkbox" data-award-row-to-vendor="${escapeHtml(item.id)}" aria-label="Award ${escapeHtml(reportItemLabel(row))} to ${escapeHtml(item.name)}" ${awarded ? "checked" : ""} ${canEditSharedData() && !finalized && request?.awardMode !== "auto" ? "" : "disabled"} /></td><td data-pricing-unit-cell="${escapeHtml(item.id)}"><input class="pricing-cell-input" type="number" min="0" step="any" data-pricing-unit-price data-pricing-vendor-id="${escapeHtml(item.id)}" value="${escapeHtml(unitPrice)}" aria-label="${escapeHtml(item.name)} unit cost for ${escapeHtml(reportItemLabel(row))}" ${canEditSharedData() && !finalized ? "" : "disabled"} /></td><td class="number-cell" data-pricing-extended-cell="${escapeHtml(item.id)}"></td>`;
     }).join("");
-    const awardOptions = vendors.map((item) => `<option value="${escapeHtml(item.id)}" ${request?.awards?.[key] === item.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("");
     const awardedVendor = vendors.find((item) => item.id === request?.awards?.[key]);
     return `<tr class="${awardedVendor ? "pricing-row-awarded" : "pricing-row-unassigned"}" data-pricing-row="${escapeHtml(key)}" data-pricing-quantity="${escapeHtml(quantity)}">
-      <td class="pricing-select-cell"><input type="checkbox" data-select-pricing-award ${state.selectedPricingAwardRows.has(key) ? "checked" : ""} ${canEditSharedData() && !finalized ? "" : "disabled"} aria-label="Select ${escapeHtml(reportItemLabel(row))} for award" /></td>
       <td>${escapeHtml(clean(row[FIELD.category]) || "REVIEW / OTHER")}</td>
       <td>${escapeHtml(reportItemLabel(row))}</td>
       <td>${escapeHtml(row[FIELD.quantity] ?? "")}</td>
       <td>${escapeHtml(row[FIELD.units])}</td>
       <td>${escapeHtml(notesForExport(row[FIELD.notes]))}</td>
       ${comparisonCells}${bidCells}
-      <td>${request ? `<div class="pricing-award-assignment"><span class="pricing-award-badge ${awardedVendor ? "is-awarded" : "is-unassigned"}">${awardedVendor ? `Awarded: ${escapeHtml(awardedVendor.name)}` : "Not awarded"}</span><select class="pricing-award-select" data-pricing-award ${canEditSharedData() && !finalized ? "" : "disabled"}><option value="">Not awarded</option>${awardOptions}</select></div>` : "Save request first"}</td>
       <td>${request ? `<button class="icon-row-button danger" type="button" data-remove-pricing-item="${escapeHtml(key)}" aria-label="Remove ${escapeHtml(reportItemLabel(row))} from Buyout Group" title="Remove from Buyout Group" ${canEditSharedData() && !finalized ? "" : "disabled"}>×</button>` : ""}</td>
     </tr>`;
   }).join("") || `<tr><td colspan="${columnCount}" class="empty">Assign material-log items to this Buyout Group.</td></tr>`;
@@ -7328,12 +7405,16 @@ function renderVendorPricingReport() {
       const tableRow = input.closest("[data-pricing-row]");
       savePricingQuoteField(tableRow.dataset.pricingRow, "unitPrice", input.value, updateSummary, input.dataset.pricingVendorId);
       updatePricingComparisonRow(tableRow, request);
+      if (request?.awardMode === "auto") {
+        applyLowestPricingAwards(request);
+        renderPurchasing();
+      }
     };
     input.addEventListener("input", () => savePrice(false));
     input.addEventListener("change", () => savePrice(true));
   });
-  els.pricingReportBody.querySelectorAll("[data-pricing-award]").forEach((select) => {
-    select.addEventListener("change", () => awardPricingItem(select.closest("[data-pricing-row]").dataset.pricingRow, select.value));
+  els.pricingReportBody.querySelectorAll("[data-award-row-to-vendor]").forEach((checkbox) => {
+    checkbox.addEventListener("change", () => awardPricingItem(checkbox.closest("[data-pricing-row]").dataset.pricingRow, checkbox.checked ? checkbox.dataset.awardRowToVendor : ""));
   });
   els.pricingReportBody.querySelectorAll("[data-select-pricing-award]").forEach((checkbox) => {
     checkbox.addEventListener("change", () => {
@@ -7342,18 +7423,19 @@ function renderVendorPricingReport() {
       renderPricingRequestControls();
     });
   });
-  const selectAllAwards = els.pricingReportHead.querySelector("[data-select-all-pricing-awards]");
-  if (selectAllAwards) {
-    const visibleKeys = items.map(({ row }) => rowKey(row));
-    selectAllAwards.checked = visibleKeys.length > 0 && visibleKeys.every((key) => state.selectedPricingAwardRows.has(key));
-    selectAllAwards.indeterminate = !selectAllAwards.checked && visibleKeys.some((key) => state.selectedPricingAwardRows.has(key));
-    selectAllAwards.disabled = finalized || !canEditSharedData();
-    selectAllAwards.addEventListener("change", () => {
-      visibleKeys.forEach((key) => selectAllAwards.checked ? state.selectedPricingAwardRows.add(key) : state.selectedPricingAwardRows.delete(key));
-      renderVendorPricingReport();
-      renderPricingRequestControls();
+  els.pricingReportHead.querySelectorAll("[data-award-all-to-vendor]").forEach((checkbox) => {
+    const vendorId = checkbox.dataset.awardAllToVendor;
+    checkbox.checked = items.length > 0 && items.every(({ row }) => request?.awards?.[rowKey(row)] === vendorId);
+    checkbox.disabled = finalized || request?.awardMode === "auto" || !canEditSharedData();
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) awardCompletePricingList(vendorId);
+      else {
+        items.forEach(({ row }) => { if (request.awards?.[rowKey(row)] === vendorId) delete request.awards[rowKey(row)]; });
+        queueSharedSave();
+        renderPurchasing();
+      }
     });
-  }
+  });
   els.pricingReportBody.querySelectorAll("[data-remove-pricing-item]").forEach((button) => {
     button.addEventListener("click", () => removeItemFromPricingRequest(button.dataset.removePricingItem));
   });
@@ -9656,6 +9738,9 @@ async function init() {
   els.savePricingRequest.addEventListener("click", savePricingRequestSelection);
   els.addPricingItems.addEventListener("click", addSelectedItemsToPricingRequest);
   els.addPricingVendor.addEventListener("click", addPricingVendor);
+  els.pricingAwardModeAuto.addEventListener("change", () => setPricingAwardMode("auto"));
+  els.pricingAwardModeManual.addEventListener("change", () => setPricingAwardMode("manual"));
+  els.purchasingAddItemButton.addEventListener("click", addMaterialLogItemToBuyoutGroup);
   els.pricingVendorInput.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
