@@ -31,6 +31,14 @@ Use the app to:
 3. Confirm that the status below the page title says **Shared database connected** or **Saved** before editing.
 4. Select the correct project from the **Project** menu at the top of the page.
 
+### Resetting a forgotten password
+
+1. Enter your email on the sign-in page and select **Forgot Password?** No current password is needed.
+2. Open the newest reset email. Follow its link and select **Continue** if prompted.
+3. On **Set New Password**, confirm the email address is yours. Enter the new password twice (at least eight characters) and select **Update Password**.
+
+If the link has expired or was already used, select **Send New Reset Link** with your email address. If a fresh link fails immediately, tell your administrator what message you see. Never forward a reset link or share your password.
+
 ### Permission levels
 
 | Role | Typical access |

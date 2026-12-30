@@ -3418,7 +3418,7 @@ dd {
 }
 
 .auth-gate { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f1efec; }
-.auth-gate[hidden] { display: none; }
+.app-shell[hidden], .auth-gate[hidden], .auth-gate [hidden] { display: none; }
 .auth-panel { width: min(420px, 100%); display: grid; gap: 18px; padding: 28px; border: 1px solid #d4cfc9; border-top: 4px solid var(--accent); border-radius: 8px; background: #fff; box-shadow: 0 18px 50px rgba(20, 20, 20, 0.12); }
 .auth-brand-logo { display: block; width: min(100%, 290px); max-height: 90px; object-fit: contain; object-position: left center; }
 .auth-neem-logo { width: 100%; max-height: 116px; }
@@ -3428,7 +3428,7 @@ dd {
 .auth-production-brand span { color: #514c47; font-size: 11px; font-weight: 700; }
 .auth-panel h1, .auth-panel p { margin: 0; }
 .auth-form { display: grid; gap: 14px; }
-.auth-form[hidden] { display: none; }
+.auth-form p { overflow-wrap: anywhere; }
 .auth-form h2 { margin: 0 0 4px; font-size: 1.25rem; }
 .auth-form label { display: grid; gap: 6px; font-weight: 700; }
 .auth-form input { min-height: 42px; border: 1px solid #bdb7b1; border-radius: 5px; padding: 8px 10px; }

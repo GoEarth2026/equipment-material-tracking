@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Equipment &amp; Material Tracking</title>
-    <link rel="stylesheet" href="./styles.css?v=sidebar-home1" />
+    <link rel="stylesheet" href="./styles.css?v=recovery2" />
   </head>
   <body>
     <section class="auth-gate" id="authGate" hidden>
@@ -12,9 +12,9 @@
         <img class="auth-brand-logo auth-neem-logo" src="./neem-logo-sidebar.png" alt="Northeast Earth Mechanics, LLC" />
         <div class="auth-product-title">
           <h1>Project Management Solutions</h1>
-          <p>Sign in to view project records and shared files.</p>
         </div>
         <form id="authForm" class="auth-form">
+          <p>Sign in to view project records and shared files.</p>
           <label>Email<input id="authEmail" type="email" autocomplete="email" required /></label>
           <label>Password<input id="authPassword" type="password" autocomplete="current-password" minlength="8" required /></label>
           <p class="auth-message" id="authMessage" aria-live="polite"></p>
@@ -22,10 +22,20 @@
           <button class="text-button neutral" id="forgotPasswordButton" type="button">Forgot Password?</button>
           <button class="text-button neutral" id="createAccountButton" type="button">Create Account</button>
         </form>
+        <section id="recoveryLinkPanel" class="auth-form" hidden>
+          <h2>Password Reset</h2>
+          <p id="recoveryLinkStatus" role="status"></p>
+          <button class="ghost-button primary-action" id="verifyRecoveryLink" type="button" hidden>Continue</button>
+          <form id="requestNewLink" class="auth-form" hidden>
+            <label>Email<input id="recoveryEmail" type="email" autocomplete="email" required /></label>
+            <button class="ghost-button primary-action" type="submit">Send New Reset Link</button>
+          </form>
+          <button class="text-button neutral" id="recoveryBack" type="button">Back to Sign In</button>
+        </section>
         <form id="passwordResetForm" class="auth-form" hidden>
           <div>
             <h2>Set New Password</h2>
-            <p>Enter a new password for your account.</p>
+            <p id="passwordResetAccount"></p>
           </div>
           <label>New Password<input id="newPasswordInput" type="password" autocomplete="new-password" minlength="8" required /></label>
           <label>Confirm New Password<input id="confirmNewPasswordInput" type="password" autocomplete="new-password" minlength="8" required /></label>
@@ -39,7 +49,7 @@
         <span>Created by Jason Babbidge</span>
       </div>
     </section>
-    <div class="app-shell" id="appShell">
+    <div class="app-shell" id="appShell" hidden>
       <section class="project-hub" id="projectHub" hidden>
         <header class="project-hub-header">
           <div class="project-hub-brand">
@@ -888,6 +898,6 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <script src="./supabase-config.js"></script>
-    <script src="./app.js?v=clear-awards1"></script>
+    <script src="./app.js?v=recovery2"></script>
   </body>
 </html>

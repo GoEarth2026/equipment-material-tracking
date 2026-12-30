@@ -103,6 +103,7 @@ const state = {
   cloudUpdatedAt: null,
   savePending: false,
   currentUser: null,
+  recoveryUserId: null,
   currentRole: "viewer",
   userRoles: [],
   backups: [],
@@ -207,7 +208,14 @@ const els = {
   authMessage: document.querySelector("#authMessage"),
   forgotPassword: document.querySelector("#forgotPasswordButton"),
   createAccount: document.querySelector("#createAccountButton"),
+  recoveryLinkPanel: document.querySelector("#recoveryLinkPanel"),
+  recoveryLinkStatus: document.querySelector("#recoveryLinkStatus"),
+  verifyRecoveryLink: document.querySelector("#verifyRecoveryLink"),
+  recoveryBack: document.querySelector("#recoveryBack"),
+  requestNewLink: document.querySelector("#requestNewLink"),
+  recoveryEmail: document.querySelector("#recoveryEmail"),
   passwordResetForm: document.querySelector("#passwordResetForm"),
+  passwordResetAccount: document.querySelector("#passwordResetAccount"),
   newPassword: document.querySelector("#newPasswordInput"),
   confirmNewPassword: document.querySelector("#confirmNewPasswordInput"),
   passwordResetMessage: document.querySelector("#passwordResetMessage"),
@@ -1149,8 +1157,7 @@ function restorePendingSharedSave() {
 function initializeSupabase() {
   const config = window.EQUIPMENT_TRACKING_SUPABASE || {};
   if (!config.url || !config.anonKey || !window.supabase?.createClient) {
-    setSyncStatus("Local mode - Supabase not configured", "local");
-    return;
+    throw new Error("Sign-in is unavailable. Check the Supabase connection and try again.");
   }
   state.supabaseClient = window.supabase.createClient(config.url, config.anonKey);
   setSyncStatus("Connecting to Supabase...", "pending");
@@ -1167,33 +1174,124 @@ function hideAuthGate() {
   els.appShell.hidden = false;
 }
 
-function recoveryLinkIsActive() {
-  const query = new URLSearchParams(location.search);
-  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
-  return query.get("type") === "recovery"
-    || hash.get("type") === "recovery"
-    || (hash.has("access_token") && hash.has("refresh_token"));
+function takeRecoveryLink() {
+  // Capture the callback before Supabase can consume the fragment or restore a different session.
+  const params = new URLSearchParams(location.search);
+  for (const [key, value] of new URLSearchParams(location.hash.slice(1))) params.set(key, value);
+  const type = params.get("type");
+  if (type && type !== "recovery") return null;
+  if (!type && !["error", "error_code", "error_description", "access_token", "refresh_token", "code"]
+    .some((key) => params.has(key))) return null;
+  history.replaceState(null, "", location.pathname);
+  return params;
 }
 
 function passwordRecoveryRedirectUrl() {
-  return ["localhost", "127.0.0.1"].includes(location.hostname)
+  const base = ["localhost", "127.0.0.1"].includes(location.hostname)
     ? `${location.origin}${location.pathname}`
     : PRODUCTION_APP_URL;
+  return `${base}?type=recovery`;
 }
 
-function showPasswordResetForm(message = "") {
-  els.authForm.hidden = true;
-  els.passwordResetForm.hidden = false;
-  els.passwordResetMessage.textContent = message;
-  showAuthGate();
-  setTimeout(() => els.newPassword.focus(), 0);
+function showAuthStep(step, message = "") {
+  for (const panel of [els.authForm, els.recoveryLinkPanel, els.passwordResetForm]) {
+    panel.hidden = panel !== step;
+  }
+  if (step !== els.passwordResetForm) {
+    state.recoveryUserId = null;
+    els.passwordResetForm.reset();
+    els.passwordResetAccount.textContent = "";
+  }
+  showAuthGate(message);
 }
 
-function showSignInForm(message = "") {
-  els.passwordResetForm.hidden = true;
-  els.authForm.hidden = false;
-  els.authMessage.textContent = message;
-  showAuthGate();
+function showRecoveryProblem(message = "This reset link is invalid, expired, or already used. Request a new link below.") {
+  showAuthStep(els.recoveryLinkPanel);
+  els.recoveryLinkStatus.textContent = message;
+  els.verifyRecoveryLink.hidden = true;
+  els.requestNewLink.hidden = false;
+  els.recoveryBack.disabled = false;
+}
+
+async function verifyRecoveryLink(params) {
+  showAuthStep(els.recoveryLinkPanel);
+  els.recoveryLinkStatus.textContent = "Verifying password reset link...";
+  els.verifyRecoveryLink.hidden = true;
+  els.requestNewLink.hidden = true;
+  els.recoveryBack.disabled = true;
+  const auth = state.supabaseClient.auth;
+  try {
+    let verification;
+    if (params.get("token_hash") && params.get("type") === "recovery") {
+      verification = auth.verifyOtp({ type: "recovery", token_hash: params.get("token_hash") });
+    } else if (params.get("code")) {
+      const flowId = params.get("sb_flow_id");
+      verification = auth.exchangeCodeForSession(params.get("code"), flowId ? { flowId } : undefined);
+    } else if (params.get("access_token") && params.get("refresh_token")) {
+      verification = auth.setSession({
+        access_token: params.get("access_token"),
+        refresh_token: params.get("refresh_token"),
+      });
+    } else {
+      return showRecoveryProblem("This reset link is incomplete. Request a new link below.");
+    }
+    const { data, error } = await withTimeout(verification, 15000, "Verification timed out");
+    if (error || !data?.session?.user?.id) return showRecoveryProblem();
+    if (params.has("code") && !params.has("type") && data.redirectType !== "recovery") {
+      // A normal sign-in code must not open the password editor.
+      location.reload();
+      return;
+    }
+    const user = data.session.user;
+    state.recoveryUserId = user.id;
+    els.passwordResetAccount.textContent = user.email || "";
+    els.passwordResetMessage.textContent = "";
+    showAuthStep(els.passwordResetForm);
+    els.newPassword.focus();
+  } catch {
+    showRecoveryProblem("We couldn't verify this link. Check your connection and request a new link.");
+  }
+}
+
+async function startPasswordRecovery(params) {
+  if (params.has("error") || params.has("error_code") || params.has("error_description")) {
+    return showRecoveryProblem();
+  }
+  if (params.get("token_hash")) {
+    // An email preview must not redeem a one-time token on page load.
+    showAuthStep(els.recoveryLinkPanel);
+    els.recoveryLinkStatus.textContent = "Continue to verify your email and set a new password.";
+    els.verifyRecoveryLink.hidden = false;
+    els.verifyRecoveryLink.onclick = () => {
+      els.verifyRecoveryLink.onclick = null;
+      verifyRecoveryLink(params);
+    };
+    return;
+  }
+  await verifyRecoveryLink(params);
+}
+
+async function sendPasswordReset(email, button, status) {
+  if (!email.reportValidity() || button.disabled) return;
+  button.disabled = true;
+  status.textContent = "Sending password reset email...";
+  try {
+    const { error } = await state.supabaseClient.auth.resetPasswordForEmail(clean(email.value), {
+      redirectTo: passwordRecoveryRedirectUrl(),
+    });
+    if (error) {
+      status.textContent = error.status === 429 || error.code === "over_email_send_rate_limit"
+        ? "Too many reset requests. Wait before trying again, or open the latest email you received."
+        : error.message;
+      return;
+    }
+    status.textContent = "Check your email and open only the newest reset link to set your password.";
+    if (email === els.recoveryEmail) els.requestNewLink.hidden = true;
+  } catch {
+    status.textContent = "Could not send the reset email. Check your connection and try again.";
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function loadCurrentUserRole() {
@@ -1217,10 +1315,6 @@ async function initializeAuthenticatedUser() {
     showAuthGate();
     return false;
   }
-  if (recoveryLinkIsActive()) {
-    showPasswordResetForm();
-    return false;
-  }
   try {
     await loadCurrentUserRole();
   } catch (roleError) {
@@ -1233,10 +1327,6 @@ async function initializeAuthenticatedUser() {
 }
 
 function bindAuthentication() {
-  state.supabaseClient?.auth.onAuthStateChange((event) => {
-    if (event === "PASSWORD_RECOVERY") setTimeout(() => showPasswordResetForm(), 0);
-  });
-
   els.authForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     els.authMessage.textContent = "Signing in...";
@@ -1250,18 +1340,17 @@ function bindAuthentication() {
     }
     location.reload();
   });
-  els.forgotPassword.addEventListener("click", async () => {
-    if (!els.authEmail.checkValidity()) {
-      els.authEmail.reportValidity();
-      return;
-    }
-    els.authMessage.textContent = "Sending password reset email...";
-    const { error } = await state.supabaseClient.auth.resetPasswordForEmail(clean(els.authEmail.value), {
-      redirectTo: passwordRecoveryRedirectUrl(),
-    });
-    els.authMessage.textContent = error
-      ? error.message
-      : "Password reset email sent. Open the link in that email to choose a new password.";
+  els.forgotPassword.addEventListener("click", () => {
+    sendPasswordReset(els.authEmail, els.forgotPassword, els.authMessage);
+  });
+  els.requestNewLink.addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendPasswordReset(els.recoveryEmail, els.requestNewLink.querySelector("button"), els.recoveryLinkStatus);
+  });
+  els.recoveryBack.addEventListener("click", () => {
+    els.verifyRecoveryLink.onclick = null;
+    showAuthStep(els.authForm);
+    els.authEmail.focus();
   });
   els.createAccount.addEventListener("click", async () => {
     if (!els.authEmail.checkValidity() || !els.authPassword.checkValidity()) {
@@ -1287,29 +1376,62 @@ function bindAuthentication() {
     await state.supabaseClient.auth.signOut();
     location.reload();
   });
+  const submit = els.passwordResetForm.querySelector('button[type="submit"]');
   els.passwordResetForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (submit.disabled || !state.recoveryUserId) return;
     if (els.newPassword.value !== els.confirmNewPassword.value) {
       els.passwordResetMessage.textContent = "The passwords do not match.";
       els.confirmNewPassword.focus();
       return;
     }
+    submit.disabled = true;
+    els.passwordResetCancel.disabled = true;
     els.passwordResetMessage.textContent = "Updating password...";
-    const { error } = await state.supabaseClient.auth.updateUser({ password: els.newPassword.value });
-    if (error) {
-      els.passwordResetMessage.textContent = error.message;
-      return;
+    try {
+      const auth = state.supabaseClient.auth;
+      const { data, error: sessionError } = await auth.getSession();
+      if (sessionError || data?.session?.user?.id !== state.recoveryUserId) {
+        return showRecoveryProblem("Your reset session has changed or expired. Request a new link.");
+      }
+      const { error } = await auth.updateUser({ password: els.newPassword.value });
+      if (error) {
+        if ([401, 403].includes(error.status) || error.name === "AuthSessionMissingError") return showRecoveryProblem();
+        els.passwordResetMessage.textContent = error.message;
+        return;
+      }
+      state.recoveryUserId = null;
+      els.passwordResetForm.reset();
+      els.passwordResetMessage.textContent = "Password updated. Loading the app...";
+      setTimeout(() => location.reload(), 700);
+    } catch {
+      els.passwordResetMessage.textContent = "Could not confirm the update. Check your connection and try again.";
+    } finally {
+      if (state.recoveryUserId) {
+        submit.disabled = false;
+        els.passwordResetCancel.disabled = false;
+      }
     }
-    els.passwordResetMessage.textContent = "Password updated. Loading the app...";
-    history.replaceState(null, "", location.pathname);
-    setTimeout(() => location.reload(), 700);
   });
   els.passwordResetCancel.addEventListener("click", async () => {
-    await state.supabaseClient.auth.signOut();
-    history.replaceState(null, "", location.pathname);
-    showSignInForm("Password reset canceled.");
+    if (!state.recoveryUserId || submit.disabled) return;
+    submit.disabled = true;
+    els.passwordResetCancel.disabled = true;
+    try {
+      const auth = state.supabaseClient.auth;
+      const { data, error } = await auth.getSession();
+      if (error) throw error;
+      if (data?.session?.user?.id === state.recoveryUserId) {
+        const { error: signOutError } = await auth.signOut({ scope: "local" });
+        if (signOutError) throw signOutError;
+      }
+      showAuthStep(els.authForm, "Password reset canceled.");
+    } catch {
+      els.passwordResetMessage.textContent = "Could not close this reset session. Check your connection and try again.";
+      submit.disabled = false;
+      els.passwordResetCancel.disabled = false;
+    }
   });
-  if (recoveryLinkIsActive()) showPasswordResetForm("Verifying recovery link...");
 }
 
 async function loadSharedState() {
@@ -9545,13 +9667,15 @@ function setView(view) {
 }
 
 async function init() {
+  const recoveryLink = takeRecoveryLink();
+  initializeSupabase();
+  bindAuthentication();
+  if (recoveryLink) return startPasswordRecovery(recoveryLink);
+  if (!await initializeAuthenticatedUser()) return;
   setSidebarHidden(localStorage.getItem(SIDEBAR_PREF_KEY) === "true");
   state.data = await fetch(DATA_URL).then((response) => response.json());
   state.baseRows = state.data.sheets[0].rows.map((row) => ({ ...row }));
   loadProjects();
-  initializeSupabase();
-  bindAuthentication();
-  if (!await initializeAuthenticatedUser()) return;
   const didMigrate = await maybeMigrateLocalStorageToSupabase();
   const sharedStateLoaded = await loadSharedState();
   if (!sharedStateLoaded) throw new Error("The app could not load the shared database. Your existing Supabase data was not changed. Refresh to try again.");
